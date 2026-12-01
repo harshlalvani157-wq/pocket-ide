@@ -6845,6 +6845,7 @@ private fun ChatTab(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChatModelBottomSheet(
     agentKind: AgentKind,
