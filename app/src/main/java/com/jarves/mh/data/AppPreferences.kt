@@ -56,6 +56,23 @@ class AppPreferences(private val context: Context) {
         get() = preferences.getString("agent_antigravity_effort", "high") ?: "high"
         set(value) { preferences.edit().putString("agent_antigravity_effort", value).apply() }
 
+    fun loadChatDraft(projectId: String, chatId: String): String =
+        preferences.getString(chatDraftKey(projectId, chatId), "") ?: ""
+
+    fun saveChatDraft(projectId: String, chatId: String, draft: String) {
+        preferences.edit().apply {
+            if (draft.isBlank()) remove(chatDraftKey(projectId, chatId))
+            else putString(chatDraftKey(projectId, chatId), draft)
+        }.apply()
+    }
+
+    fun clearChatDraft(projectId: String, chatId: String) {
+        preferences.edit().remove(chatDraftKey(projectId, chatId)).apply()
+    }
+
+    private fun chatDraftKey(projectId: String, chatId: String): String =
+        "chat_draft_${projectId}_$chatId"
+
     var antigravitySignedIn: Boolean
         get() = preferences.getBoolean("agent_antigravity_signed_in", false)
         set(value) { preferences.edit().putBoolean("agent_antigravity_signed_in", value).apply() }

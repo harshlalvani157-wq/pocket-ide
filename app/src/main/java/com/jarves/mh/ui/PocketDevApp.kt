@@ -129,6 +129,7 @@ import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.filled.NoteAdd
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.BatterySaver
 import androidx.compose.material.icons.filled.PlayArrow
@@ -418,6 +419,12 @@ fun PocketDevApp(viewModel: MainViewModel = viewModel()) {
             state = state,
             onBack = viewModel::closeProject,
             onSend = viewModel::sendPrompt,
+            onLoadChatDraft = viewModel::loadChatDraft,
+            onSaveChatDraft = viewModel::saveChatDraft,
+            onSetProviderModel = viewModel::setProviderModel,
+            onSetAntigravityModel = viewModel::setAntigravityModel,
+            onSetAntigravityEffort = viewModel::setAntigravityEffort,
+            onRefreshAntigravityModels = viewModel::refreshAntigravityModels,
             onStop = viewModel::stopTask,
             onSteerFollowUp = viewModel::steerQueuedFollowUp,
             onRemoveFollowUp = viewModel::removeQueuedFollowUp,
@@ -2499,12 +2506,13 @@ private fun RootScreenHost(
         if (window != null && controller != null) {
             WindowCompat.setDecorFitsSystemWindows(window, false)
             controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller.hide(WindowInsetsCompat.Type.systemBars())
+            controller.show(WindowInsetsCompat.Type.statusBars())
+            controller.hide(WindowInsetsCompat.Type.navigationBars())
         }
         onDispose {
             if (window != null && controller != null) {
                 WindowCompat.setDecorFitsSystemWindows(window, true)
-                controller.show(WindowInsetsCompat.Type.systemBars())
+                controller.show(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars())
             }
         }
     }
@@ -4498,6 +4506,12 @@ private fun WorkspaceScreen(
     onUpdateCodeServer: () -> Unit = {},
     onDismissCodeServerUpdate: () -> Unit = {},
     onCodeServerScaleChange: (Float) -> Unit = {},
+    onLoadChatDraft: (String, String) -> String = { _, _ -> "" },
+    onSaveChatDraft: (String, String, String) -> Unit = { _, _, _ -> },
+    onSetProviderModel: (String) -> Unit = {},
+    onSetAntigravityModel: (String) -> Unit = {},
+    onSetAntigravityEffort: (String) -> Unit = {},
+    onRefreshAntigravityModels: () -> Unit = {},
 ) {
     var editorFullscreen by rememberSaveable { mutableStateOf(false) }
     var floatingExpanded by rememberSaveable { mutableStateOf(false) }
@@ -4512,12 +4526,13 @@ private fun WorkspaceScreen(
         if (window != null && controller != null) {
             WindowCompat.setDecorFitsSystemWindows(window, false)
             controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller.hide(WindowInsetsCompat.Type.systemBars())
+            controller.show(WindowInsetsCompat.Type.statusBars())
+            controller.hide(WindowInsetsCompat.Type.navigationBars())
         }
         onDispose {
             if (window != null && controller != null) {
                 WindowCompat.setDecorFitsSystemWindows(window, true)
-                controller.show(WindowInsetsCompat.Type.systemBars())
+                controller.show(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars())
             }
         }
     }
@@ -4821,6 +4836,26 @@ private fun WorkspaceScreen(
                     taskFinishedAtMillis = state.taskFinishedAtMillis,
                     thinkingActive = state.liveThinking,
                     agentKind = state.agentKind,
+                    draftKey = "${state.activeProject?.id.orEmpty()}:${state.activeChatId.orEmpty()}",
+                    initialDraft = state.activeProject?.id?.let { projectId ->
+                        state.activeChatId?.let { chatId -> onLoadChatDraft(projectId, chatId) }
+                    }.orEmpty(),
+                    onDraftChanged = { draft ->
+                        state.activeProject?.id?.let { projectId ->
+                            state.activeChatId?.let { chatId -> onSaveChatDraft(projectId, chatId, draft) }
+                        }
+                    },
+                    providerModel = state.provider.model,
+                    providerName = state.provider.kind.localizedTitle(),
+                    availableProviderModels = listOf(state.provider.model.ifBlank { state.provider.kind.defaultModel }),
+                    antigravityModels = state.antigravityModels,
+                    selectedAntigravityModel = state.antigravityModel,
+                    selectedEffort = state.antigravityEffort,
+                    modelsLoading = state.antigravityModelsLoading,
+                    onSetProviderModel = onSetProviderModel,
+                    onSetAntigravityModel = onSetAntigravityModel,
+                    onSetAntigravityEffort = onSetAntigravityEffort,
+                    onRefreshAntigravityModels = onRefreshAntigravityModels,
                     pendingAttachments = state.pendingAttachments,
                     onAttach = {
                         attachmentLauncher.launch(arrayOf("image/*", "text/*", "application/json", "application/xml"))
@@ -5721,11 +5756,23 @@ private fun FileViewerScreen(
     val fileName = file.path.substringAfterLast('/')
     val ext = fileName.substringAfterLast('.', "")
     val isMarkdown = ext == "md"
+    val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     var copied by remember { mutableStateOf(false) }
     var showUnsavedDialog by remember { mutableStateOf(false) }
     var showFind by remember { mutableStateOf(false) }
+    var showEditorPalette by remember { mutableStateOf(false) }
+    var editorPalette by rememberSaveable {
+        mutableStateOf(
+            runCatching {
+                EditorPalette.valueOf(
+                    context.getSharedPreferences("pocket_preferences", Context.MODE_PRIVATE)
+                        .getString("editor_palette", EditorPalette.MIDNIGHT.name).orEmpty(),
+                )
+            }.getOrDefault(EditorPalette.MIDNIGHT),
+        )
+    }
     var findQuery by remember { mutableStateOf("") }
     var editorValue by remember(file.path, file.editing) { mutableStateOf(TextFieldValue(file.draft)) }
     var undoHistory by remember(file.path, file.editing) { mutableStateOf(emptyList<TextFieldValue>()) }
@@ -5778,12 +5825,24 @@ private fun FileViewerScreen(
         )
     }
 
-    // Code palette follows the app theme (light or dark) instead of a fixed dark scheme.
-    val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val codeBackground = if (darkTheme) Color(0xFF0D1117) else MaterialTheme.colorScheme.surface
-    val codeText = if (darkTheme) Color(0xFFE2E8F0) else MaterialTheme.colorScheme.onSurface
-    val gutterText = if (darkTheme) Color(0xFF6E7681) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-    val toolbarBackground = if (darkTheme) Color(0xFF161B22) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+    val codeBackground = when (editorPalette) {
+        EditorPalette.MONOKAI -> Color(0xFF272822)
+        EditorPalette.SOLARIZED -> Color(0xFFFDF6E3)
+        EditorPalette.DRACULA -> Color(0xFF282A36)
+        EditorPalette.LIGHT -> Color(0xFFFFFFFF)
+        EditorPalette.MIDNIGHT -> Color(0xFF0D1117)
+    }
+    val codeText = when (editorPalette) {
+        EditorPalette.SOLARIZED -> Color(0xFF657B83)
+        EditorPalette.LIGHT -> Color(0xFF24292F)
+        else -> Color(0xFFE6EDF3)
+    }
+    val gutterText = when (editorPalette) {
+        EditorPalette.SOLARIZED -> Color(0xFF93A1A1)
+        EditorPalette.LIGHT -> Color(0xFF6E7781)
+        else -> Color(0xFF6E7681)
+    }
+    val toolbarBackground = codeBackground.copy(alpha = 0.94f)
 
     Scaffold(
         topBar = {
@@ -5880,6 +5939,30 @@ private fun FileViewerScreen(
                             IconButton(onClick = { showFind = !showFind }) {
                                 Icon(Icons.Default.Search, stringResource(R.string.find_in_file))
                             }
+                            Box {
+                                IconButton(onClick = { showEditorPalette = true }) {
+                                    Icon(Icons.Default.Palette, stringResource(R.string.editor_color_theme))
+                                }
+                                DropdownMenu(
+                                    expanded = showEditorPalette,
+                                    onDismissRequest = { showEditorPalette = false },
+                                ) {
+                                    EditorPalette.entries.forEach { palette ->
+                                        DropdownMenuItem(
+                                            text = { Text(palette.title) },
+                                            leadingIcon = {
+                                                if (palette == editorPalette) Icon(Icons.Default.Check, null)
+                                            },
+                                            onClick = {
+                                                editorPalette = palette
+                                                context.getSharedPreferences("pocket_preferences", Context.MODE_PRIVATE)
+                                                    .edit().putString("editor_palette", palette.name).apply()
+                                                showEditorPalette = false
+                                            },
+                                        )
+                                    }
+                                }
+                            }
                             Text(
                                 if (file.dirty) stringResource(R.string.unsaved) else stringResource(R.string.saved),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -5954,6 +6037,7 @@ private fun FileViewerScreen(
                                     lineHeight = 20.sp,
                                     color = codeText,
                                 ),
+                                visualTransformation = editorSyntaxTransformation(fileName, editorPalette),
                                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                             )
                         }
@@ -6419,6 +6503,20 @@ private fun ChatTab(
     taskFinishedAtMillis: Long?,
     thinkingActive: Boolean,
     agentKind: AgentKind,
+    draftKey: String = "",
+    initialDraft: String = "",
+    onDraftChanged: (String) -> Unit = {},
+    providerModel: String = "",
+    providerName: String = "",
+    availableProviderModels: List<String> = emptyList(),
+    antigravityModels: List<String> = emptyList(),
+    selectedAntigravityModel: String = "",
+    selectedEffort: String = "high",
+    modelsLoading: Boolean = false,
+    onSetProviderModel: (String) -> Unit = {},
+    onSetAntigravityModel: (String) -> Unit = {},
+    onSetAntigravityEffort: (String) -> Unit = {},
+    onRefreshAntigravityModels: () -> Unit = {},
     pendingAttachments: List<ChatAttachment>,
     onAttach: () -> Unit,
     onRemoveAttachment: (String) -> Unit,
@@ -6439,7 +6537,8 @@ private fun ChatTab(
         view.keepScreenOn = isRunning
         onDispose { view.keepScreenOn = false }
     }
-    var prompt by rememberSaveable { mutableStateOf("") }
+    var prompt by rememberSaveable(draftKey) { mutableStateOf(initialDraft) }
+    var showModelSheet by rememberSaveable { mutableStateOf(false) }
     val chatScope = rememberCoroutineScope()
     // True while the newest item (message, live panel, or approval card) is on screen.
     val readerAtBottom by remember {
@@ -6629,10 +6728,24 @@ private fun ChatTab(
                                 )
                             }
                         }
+                        IconButton(
+                            onClick = { showModelSheet = true },
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            Icon(
+                                Icons.Default.AutoAwesome,
+                                contentDescription = stringResource(R.string.chat_select_model),
+                                modifier = Modifier.size(19.dp),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
 
                         BasicTextField(
                             value = prompt,
-                            onValueChange = { prompt = it },
+                            onValueChange = {
+                                prompt = it
+                                onDraftChanged(it)
+                            },
                             modifier = Modifier
                                 .weight(1f)
                                 .padding(horizontal = 4.dp, vertical = 10.dp)
@@ -6694,6 +6807,7 @@ private fun ChatTab(
                                             if (canSend) {
                                                 onSend(prompt)
                                                 prompt = ""
+                                                onDraftChanged("")
                                             }
                                         },
                                     ),
@@ -6706,6 +6820,96 @@ private fun ChatTab(
                                     modifier = Modifier.size(19.dp),
                                 )
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (showModelSheet) {
+        ChatModelBottomSheet(
+            agentKind = agentKind,
+            providerName = providerName,
+            providerModel = providerModel,
+            providerModels = availableProviderModels,
+            antigravityModels = antigravityModels,
+            selectedAntigravityModel = selectedAntigravityModel,
+            selectedEffort = selectedEffort,
+            loading = modelsLoading,
+            onDismiss = { showModelSheet = false },
+            onRefresh = onRefreshAntigravityModels,
+            onProviderModel = onSetProviderModel,
+            onAntigravityModel = onSetAntigravityModel,
+            onEffort = onSetAntigravityEffort,
+        )
+    }
+}
+
+@Composable
+private fun ChatModelBottomSheet(
+    agentKind: AgentKind,
+    providerName: String,
+    providerModel: String,
+    providerModels: List<String>,
+    antigravityModels: List<String>,
+    selectedAntigravityModel: String,
+    selectedEffort: String,
+    loading: Boolean,
+    onDismiss: () -> Unit,
+    onRefresh: () -> Unit,
+    onProviderModel: (String) -> Unit,
+    onAntigravityModel: (String) -> Unit,
+    onEffort: (String) -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val models = if (agentKind == AgentKind.ANTIGRAVITY) {
+        antigravityModels.ifEmpty {
+            listOf("gemini-3.8-flash-high", "gemini-3.8-flash-medium", "gemini-3.8-flash-low", "claude-sonnet-4-6")
+        }
+    } else providerModels
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.82f).padding(horizontal = 18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.chat_select_model), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (agentKind == AgentKind.ANTIGRAVITY) stringResource(R.string.chat_models_available, models.size) else providerName,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = onRefresh, enabled = !loading) {
+                    if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    else Icon(Icons.Default.Refresh, stringResource(R.string.chat_refresh_models))
+                }
+            }
+            if (agentKind == AgentKind.ANTIGRAVITY) {
+                Text(stringResource(R.string.chat_effort), fontWeight = FontWeight.SemiBold)
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("low", "medium", "high").forEach { effort ->
+                        FilterChip(
+                            selected = selectedEffort == effort,
+                            onClick = { onEffort(effort) },
+                            label = { Text(effort.replaceFirstChar { it.uppercase() }) },
+                        )
+                    }
+                }
+            }
+            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(models.distinct(), key = { it }) { model ->
+                    val selected = if (agentKind == AgentKind.ANTIGRAVITY) model == selectedAntigravityModel else model == providerModel
+                    Surface(
+                        Modifier.fillMaxWidth().clickable {
+                            if (agentKind == AgentKind.ANTIGRAVITY) onAntigravityModel(model) else onProviderModel(model)
+                            onDismiss()
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+                    ) {
+                        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(model, Modifier.weight(1f), fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+                            if (selected) Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }

@@ -4885,6 +4885,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         startPrompt(project, prompt, attachments)
     }
 
+    fun loadChatDraft(projectId: String, chatId: String): String =
+        preferences.loadChatDraft(projectId, chatId)
+
+    fun saveChatDraft(projectId: String, chatId: String, draft: String) {
+        preferences.saveChatDraft(projectId, chatId, draft)
+    }
+
+    fun setProviderModel(model: String) {
+        if (model.isBlank() || model == _state.value.provider.model) return
+        val updated = _state.value.provider.copy(model = model)
+        preferences.saveProvider(updated, _state.value.agentKind)
+        _state.update { it.copy(provider = updated) }
+    }
+
     private fun queueFollowUp(project: Project, prompt: String, attachments: List<ChatAttachment>) {
         val requestText = prompt.trim().ifBlank { "Please review the attached files." }
         pendingFollowUps.addLast(QueuedFollowUp(projectId = project.id, prompt = requestText, attachments = attachments))
@@ -4931,6 +4945,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // requestText is sent to the agent, so it stays English; the chat title is user-facing.
         val requestText = prompt.trim().ifBlank { "Please review the attached files." }
         updateActiveChatTitle(prompt.trim().ifBlank { str(R.string.md_chat_title_attachments) })
+        _state.value.activeChatId?.let { chatId -> preferences.clearChatDraft(project.id, chatId) }
         _state.update {
             val startedAt = System.currentTimeMillis()
             it.copy(

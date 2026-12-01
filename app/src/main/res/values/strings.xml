@@ -132,6 +132,11 @@
     <string name="chat_review_changes">Review changes</string>
     <string name="chat_no_changes">No changes</string>
     <string name="chat_export_project">Export project</string>
+    <string name="editor_color_theme">Code color theme</string>
+    <string name="chat_select_model">Select model</string>
+    <string name="chat_refresh_models">Refresh available models</string>
+    <string name="chat_models_available">%1$d models available</string>
+    <string name="chat_effort">Model power</string>
 
     <!-- Agent -->
     <string name="agent_title">Agent</string>
