@@ -6233,7 +6233,7 @@ private fun ModernFilesWorkspace(
                     Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Default.FolderOpen, null, Modifier.size(19.dp))
+                    Icon(Icons.Default.Folder, null, Modifier.size(19.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.project_files), Modifier.weight(1f), fontWeight = FontWeight.Bold)
                     IconButton(onClick = onRefresh, enabled = !loading, modifier = Modifier.size(32.dp)) {
@@ -6277,7 +6277,12 @@ private fun ModernFilesWorkspace(
         }
         Column(Modifier.fillMaxHeight().weight(0.57f).padding(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.files_modern), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, Modifier.weight(1f))
+                Text(
+                    stringResource(R.string.files_modern),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
                 OutlinedButton(onClick = onSwitchToClassic) { Text(stringResource(R.string.files_switch_to_classic), fontSize = 11.sp) }
             }
             Spacer(Modifier.height(12.dp))
@@ -6298,12 +6303,19 @@ private fun ModernFilesWorkspace(
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(top = 8.dp)) {
                     items(openFiles, key = { it.path }) { opened ->
-                        ListItem(
-                            headlineContent = { Text(opened.path.substringAfterLast('/'), maxLines = 1) },
-                            supportingContent = { Text(opened.path, maxLines = 1, fontSize = 11.sp) },
-                            leadingContent = { Icon(Icons.Default.Description, null) },
-                            modifier = Modifier.clickable { onSelectOpenFile(opened.path) },
-                        )
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onSelectOpenFile(opened.path) }
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                                .padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Default.Description, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(opened.path.substringAfterLast('/'), maxLines = 1)
+                                Text(opened.path, maxLines = 1, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
                     }
                 }
             }
