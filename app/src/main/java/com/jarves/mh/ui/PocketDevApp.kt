@@ -4892,11 +4892,13 @@ private fun WorkspaceScreen(
                 )
                 WorkspaceTab.FILES -> FilesTab(
                     files = state.workspaceFiles,
+                    openFiles = state.openedFiles,
                     loading = state.filesLoading,
                     suggestedProjectRoot = state.suggestedProjectRoot,
                     onRefresh = onRefreshFiles,
                     onLoadDirectory = onLoadProjectDirectory,
                     onOpenFile = onOpenFile,
+                    onSelectOpenFile = { path -> state.workspaceFiles.firstOrNull { it.path == path }?.let(onOpenFile) },
                     modernMode = modernFilesMode,
                     onModernModeChange = { modernFilesMode = it },
                     onUseSuggestedProjectRoot = onUseSuggestedProjectRoot,
@@ -6209,10 +6211,111 @@ private fun FileViewerScreen(
     }
 }
 
+@Composable
+private fun ModernFilesWorkspace(
+    files: List<WorkspaceEntry>,
+    openFiles: List<OpenedFileState>,
+    loading: Boolean,
+    onRefresh: () -> Unit,
+    onLoadDirectory: (String) -> Unit,
+    onOpenFile: (WorkspaceEntry) -> Unit,
+    onSelectOpenFile: (String) -> Unit,
+    onSwitchToClassic: () -> Unit,
+) {
+    Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Surface(
+            modifier = Modifier.fillMaxHeight().weight(0.43f),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+            tonalElevation = 2.dp,
+        ) {
+            Column(Modifier.fillMaxSize()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Default.FolderOpen, null, Modifier.size(19.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.project_files), Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                    IconButton(onClick = onRefresh, enabled = !loading, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Default.Refresh, stringResource(R.string.action_refresh), Modifier.size(18.dp))
+                    }
+                }
+                HorizontalDivider()
+                if (loading) {
+                    Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(Modifier.size(22.dp), color = PocketOrange)
+                    }
+                } else if (files.isEmpty()) {
+                    Text(stringResource(R.string.no_files), Modifier.padding(14.dp), fontSize = 12.sp)
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(vertical = 6.dp),
+                    ) {
+                        items(files, key = { it.path }) { entry ->
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .clickable {
+                                        if (entry.isDirectory) onLoadDirectory(entry.path) else onOpenFile(entry)
+                                    }
+                                    .padding(start = (8 + entry.depth * 12).dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    if (entry.isDirectory) Icons.Default.Folder else Icons.Default.Description,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(17.dp),
+                                    tint = if (entry.isDirectory) PocketOrange else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(entry.name, Modifier.weight(1f), maxLines = 1, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Column(Modifier.fillMaxHeight().weight(0.57f).padding(12.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.files_modern), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, Modifier.weight(1f))
+                OutlinedButton(onClick = onSwitchToClassic) { Text(stringResource(R.string.files_switch_to_classic), fontSize = 11.sp) }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(stringResource(R.string.open_files), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            if (openFiles.isEmpty()) {
+                Surface(
+                    Modifier.fillMaxWidth().padding(top = 8.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                ) {
+                    Column(Modifier.padding(16.dp)) {
+                        Icon(Icons.Default.Code, null, tint = PocketOrange)
+                        Spacer(Modifier.height(8.dp))
+                        Text(stringResource(R.string.modern_editor_empty_title), fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.modern_editor_empty_description), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            } else {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(top = 8.dp)) {
+                    items(openFiles, key = { it.path }) { opened ->
+                        ListItem(
+                            headlineContent = { Text(opened.path.substringAfterLast('/'), maxLines = 1) },
+                            supportingContent = { Text(opened.path, maxLines = 1, fontSize = 11.sp) },
+                            leadingContent = { Icon(Icons.Default.Description, null) },
+                            modifier = Modifier.clickable { onSelectOpenFile(opened.path) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FilesTab(
     files: List<WorkspaceEntry>,
+    openFiles: List<OpenedFileState> = emptyList(),
     loading: Boolean,
     suggestedProjectRoot: String?,
     onRefresh: () -> Unit,
@@ -6220,6 +6323,7 @@ private fun FilesTab(
     onModernModeChange: (Boolean) -> Unit = {},
     onLoadDirectory: (String) -> Unit,
     onOpenFile: (WorkspaceEntry) -> Unit,
+    onSelectOpenFile: (String) -> Unit = {},
     onUseSuggestedProjectRoot: () -> Unit,
     selectionMode: Boolean,
     exportSelection: ExportSelection,
@@ -6265,6 +6369,20 @@ private fun FilesTab(
     }
     val hasSelection = files.any { !it.isDirectory && exportSelection.includes(it.path) } ||
         files.any { it.isDirectory && selectionState(it) != ToggleableState.Off }
+
+    if (modernMode) {
+        ModernFilesWorkspace(
+            files = files,
+            openFiles = openFiles,
+            loading = loading,
+            onRefresh = onRefresh,
+            onLoadDirectory = onLoadDirectory,
+            onOpenFile = onOpenFile,
+            onSelectOpenFile = onSelectOpenFile,
+            onSwitchToClassic = { onModernModeChange(false) },
+        )
+        return
+    }
 
     LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {

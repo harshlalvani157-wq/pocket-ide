@@ -427,5 +427,8 @@
     <string name="modern_project_files">Modern project files</string>
     <string name="open_files">Open files</string>
     <string name="project_files">Project files</string>
+    <string name="no_files">No project files loaded</string>
+    <string name="modern_editor_empty_title">Open a file to start editing</string>
+    <string name="modern_editor_empty_description">Choose a file from the project drawer on the left. Open files stay available here for quick switching.</string>
     <string name="super_editor">Super editor</string>
 </resources>
