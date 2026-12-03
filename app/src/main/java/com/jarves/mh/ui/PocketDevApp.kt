@@ -209,6 +209,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.consume
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
@@ -5782,6 +5784,7 @@ private fun FileViewerScreen(
     var showUnsavedDialog by remember { mutableStateOf(false) }
     var showFind by remember { mutableStateOf(false) }
     var showEditorPalette by remember { mutableStateOf(false) }
+    var showModernDrawer by rememberSaveable(file.path) { mutableStateOf(false) }
     var editorPalette by rememberSaveable {
         mutableStateOf(
             runCatching {
@@ -5891,6 +5894,11 @@ private fun FileViewerScreen(
                     }
                 },
                 actions = {
+                    if (modernMode) {
+                        IconButton(onClick = { showModernDrawer = !showModernDrawer }) {
+                            Icon(Icons.Default.Menu, stringResource(R.string.open_files))
+                        }
+                    }
                     if (file.editing) {
                         TextButton(onClick = ::leaveEditor, enabled = !file.saving) { Text(stringResource(R.string.cancel)) }
                         IconButton(onClick = onSave, enabled = file.dirty && !file.saving && editingAllowed) {
@@ -5949,7 +5957,24 @@ private fun FileViewerScreen(
         },
     ) { padding ->
         Box(
-            Modifier.fillMaxSize().padding(padding).then(if (modernMode) Modifier.padding(start = 244.dp) else Modifier),
+            Modifier.fillMaxSize().padding(padding).then(
+                if (modernMode) {
+                    Modifier.pointerInput(file.path, showModernDrawer) {
+                        var dragTotal = 0f
+                        detectHorizontalDragGestures(
+                            onHorizontalDrag = { change, amount ->
+                                change.consume()
+                                dragTotal += amount
+                            },
+                            onDragEnd = {
+                                if (dragTotal > 80f) showModernDrawer = true
+                                if (dragTotal < -80f) showModernDrawer = false
+                            },
+                            onDragCancel = { dragTotal = 0f },
+                        )
+                    }
+                } else Modifier,
+            ),
         ) {
             when {
                 file.loading -> {
@@ -6169,14 +6194,19 @@ private fun FileViewerScreen(
                     Text(stringResource(R.string.file_too_large_description), Modifier.padding(12.dp), fontSize = 12.sp)
                 }
             }
-            if (modernMode) {
+            if (modernMode && showModernDrawer) {
                 Surface(
-                    modifier = Modifier.align(Alignment.CenterStart).fillMaxHeight().width(244.dp),
+                    modifier = Modifier.align(Alignment.CenterStart).fillMaxHeight().width(280.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f),
                     tonalElevation = 2.dp,
                 ) {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp)) {
-                        Text(stringResource(R.string.open_files), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.open_files), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                            IconButton(onClick = { showModernDrawer = false }) {
+                                Icon(Icons.Default.Close, stringResource(R.string.action_close))
+                            }
+                        }
                         openFiles.forEach { opened ->
                             Row(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
@@ -6398,18 +6428,6 @@ private fun FilesTab(
 
     LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(stringResource(if (modernMode) R.string.files_modern else R.string.files_classic), fontWeight = FontWeight.SemiBold)
-                OutlinedButton(onClick = { onModernModeChange(!modernMode) }) {
-                    Text(stringResource(if (modernMode) R.string.files_switch_to_classic else R.string.files_switch_to_modern))
-                }
-            }
-        }
-        item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
@@ -6451,6 +6469,9 @@ private fun FilesTab(
                                     onUpload = { rootMenuOpen = false; onUploadInto("") },
                                 )
                             }
+                        }
+                        TextButton(onClick = { onModernModeChange(true) }, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                            Text(stringResource(R.string.files_switch_to_modern), fontSize = 11.sp)
                         }
                     }
                     if (!selectionMode && !loading && files.any { !it.isDirectory }) {
