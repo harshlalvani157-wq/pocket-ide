@@ -6194,7 +6194,7 @@ private fun FileViewerScreen(
                         workspaceFiles.forEach { entry ->
                             Row(
                                 Modifier.fillMaxWidth().clickable(enabled = !entry.isDirectory) { onOpenWorkspaceFile(entry) }
-                                    .padding(start = (entry.depth * 10).dp, vertical = 6.dp),
+                                    .padding(start = (entry.depth * 10).dp, top = 6.dp, bottom = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(if (entry.isDirectory) Icons.Default.Folder else Icons.Default.Description, null, Modifier.size(17.dp))
