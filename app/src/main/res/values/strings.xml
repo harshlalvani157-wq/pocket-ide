@@ -420,4 +420,12 @@
     <string name="diagnostics_inactive_stopped">Inactive processes stopped</string>
     <string name="diagnostics_cache_busy">Wait for active work to finish before clearing output</string>
     <string name="diagnostics_cache_cleared">Disposable runtime output cleared</string>
+    <string name="files_modern">Modern</string>
+    <string name="files_classic">Classic</string>
+    <string name="files_switch_to_classic">Classic view</string>
+    <string name="files_switch_to_modern">Modern view</string>
+    <string name="modern_project_files">Modern project files</string>
+    <string name="open_files">Open files</string>
+    <string name="project_files">Project files</string>
+    <string name="super_editor">Super editor</string>
 </resources>

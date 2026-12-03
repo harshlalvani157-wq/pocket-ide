@@ -322,6 +322,7 @@ data class AppUiState(
     val filesLoading: Boolean = false,
     val diagnostics: DeveloperDiagnostics = DeveloperDiagnostics(),
     val openedFile: OpenedFileState? = null,
+    val openedFiles: List<OpenedFileState> = emptyList(),
     val projectExportRunning: Boolean = false,
     val projectExportSucceededAtMillis: Long? = null,
     val messages: List<ChatMessage> = listOf(
@@ -4221,8 +4222,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun openFile(entry: WorkspaceEntry) {
         if (entry.isDirectory) return
         val project = _state.value.activeProject ?: return
-        _state.update { it.copy(openedFile = OpenedFileState(path = entry.path)) }
-        loadOpenedFile(project, entry.path)
+        val existing = _state.value.openedFiles.firstOrNull { it.path == entry.path }
+        if (existing != null) {
+            _state.update { it.copy(openedFile = existing) }
+        } else {
+            val opened = OpenedFileState(path = entry.path)
+            _state.update { it.copy(openedFile = opened, openedFiles = it.openedFiles + opened) }
+            loadOpenedFile(project, entry.path)
+        }
     }
 
     private fun loadOpenedFile(project: Project, path: String, targetLine: Int? = null, targetColumn: Int? = null) {
@@ -4260,14 +4267,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     OpenedFileState(path = path, loading = false, readOnlyReason = FileReadOnlyReason.READ_ERROR)
                 }
             }
-            if (_state.value.openedFile?.path == path) {
-                _state.update { it.copy(openedFile = loaded.copy(targetLine = targetLine, targetColumn = targetColumn)) }
+            if (_state.value.openedFiles.any { it.path == path }) {
+                val updated = loaded.copy(targetLine = targetLine, targetColumn = targetColumn)
+                _state.update { current ->
+                    current.copy(
+                        openedFile = if (current.openedFile?.path == path) updated else current.openedFile,
+                        openedFiles = current.openedFiles.map { if (it.path == path) updated else it },
+                    )
+                }
             }
         }
     }
 
     fun closeFile() {
-        _state.update { it.copy(openedFile = null) }
+        val current = _state.value
+        val path = current.openedFile?.path ?: return
+        closeFile(path)
+    }
+
+    fun closeFile(path: String) {
+        val current = _state.value
+        val remaining = current.openedFiles.filterNot { it.path == path }
+        val active = current.openedFile
+        val nextActive = when {
+            active?.path != path -> active
+            else -> remaining.lastOrNull()
+        }
+        _state.update { it.copy(openedFile = nextActive, openedFiles = remaining) }
+    }
+
+    private fun updateOpenedFile(updated: OpenedFileState) {
+        _state.update { current ->
+            current.copy(
+                openedFile = updated,
+                openedFiles = current.openedFiles.map { if (it.path == updated.path) updated else it },
+            )
+        }
     }
 
     fun beginFileEdit() {
@@ -4276,30 +4311,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (opened.loading || opened.readOnlyReason != null || opened.content == null ||
             current.isRunning || current.projectTerminalRunning || current.androidBuildRunning
         ) return
-        _state.update { it.copy(openedFile = opened.copy(editing = true, draft = opened.content, dirty = false, conflict = false)) }
+        updateOpenedFile(opened.copy(editing = true, draft = opened.content, dirty = false, conflict = false))
     }
 
     fun updateFileDraft(value: String) {
         val opened = _state.value.openedFile ?: return
         if (!opened.editing || opened.saving) return
-        _state.update { it.copy(openedFile = opened.copy(draft = value, dirty = value != opened.content, conflict = false)) }
+        updateOpenedFile(opened.copy(draft = value, dirty = value != opened.content, conflict = false))
     }
 
     fun cancelFileEdit() {
         val opened = _state.value.openedFile ?: return
-        _state.update { it.copy(openedFile = opened.copy(editing = false, draft = opened.content.orEmpty(), dirty = false, conflict = false)) }
+        updateOpenedFile(opened.copy(editing = false, draft = opened.content.orEmpty(), dirty = false, conflict = false))
     }
 
     fun reloadOpenedFile() {
         val project = _state.value.activeProject ?: return
         val path = _state.value.openedFile?.path ?: return
-        _state.update { it.copy(openedFile = OpenedFileState(path = path)) }
+        updateOpenedFile(OpenedFileState(path = path))
         loadOpenedFile(project, path)
     }
 
     fun dismissFileConflict() {
         val opened = _state.value.openedFile ?: return
-        _state.update { it.copy(openedFile = opened.copy(conflict = false, saving = false)) }
+        updateOpenedFile(opened.copy(conflict = false, saving = false))
     }
 
     fun saveOpenedFile() {
@@ -4309,7 +4344,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (!opened.editing || opened.saving || !opened.dirty || current.isRunning ||
             current.projectTerminalRunning || current.androidBuildRunning
         ) return
-        _state.update { it.copy(openedFile = opened.copy(saving = true, conflict = false)) }
+        updateOpenedFile(opened.copy(saving = true, conflict = false))
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
@@ -4339,8 +4374,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             when {
-                result.getOrNull() == false -> _state.update {
-                    it.copy(openedFile = it.openedFile?.copy(saving = false, conflict = true))
+                result.getOrNull() == false -> _state.value.openedFile?.let { current ->
+                    updateOpenedFile(current.copy(saving = false, conflict = true))
                 }
                 result.isSuccess -> {
                     _state.update { it.copy(toastMessage = str(R.string.file_saved)) }
@@ -4348,11 +4383,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     refreshProjectFiles()
                     loadOpenedFile(project, opened.path)
                 }
-                else -> _state.update {
-                    it.copy(
-                        openedFile = it.openedFile?.copy(saving = false),
-                        toastMessage = str(R.string.file_save_failed),
-                    )
+                else -> _state.value.openedFile?.let { current ->
+                    _state.update { it.copy(toastMessage = str(R.string.file_save_failed)) }
+                    updateOpenedFile(current.copy(saving = false))
                 }
             }
         }

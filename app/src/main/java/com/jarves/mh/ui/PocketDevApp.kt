@@ -439,6 +439,7 @@ fun PocketDevApp(viewModel: MainViewModel = viewModel()) {
             onSaveWorkspaceFileCopy = viewModel::saveWorkspaceFileCopy,
             onOpenFile = viewModel::openFile,
             onCloseFile = viewModel::closeFile,
+            onCloseOpenedFile = viewModel::closeFile,
             onBeginFileEdit = viewModel::beginFileEdit,
             onUpdateFileDraft = viewModel::updateFileDraft,
             onCancelFileEdit = viewModel::cancelFileEdit,
@@ -4452,6 +4453,7 @@ private fun WorkspaceScreen(
     onSaveWorkspaceFileCopy: (String, Uri) -> Unit,
     onOpenFile: (WorkspaceEntry) -> Unit,
     onCloseFile: () -> Unit,
+    onCloseOpenedFile: (String) -> Unit = { onCloseFile() },
     onBeginFileEdit: () -> Unit,
     onUpdateFileDraft: (String) -> Unit,
     onCancelFileEdit: () -> Unit,
@@ -4514,6 +4516,7 @@ private fun WorkspaceScreen(
     onRefreshAntigravityModels: () -> Unit = {},
 ) {
     var editorFullscreen by rememberSaveable { mutableStateOf(false) }
+    var modernFilesMode by rememberSaveable { mutableStateOf(true) }
     var floatingExpanded by rememberSaveable { mutableStateOf(false) }
     var showDisplaySettings by rememberSaveable { mutableStateOf(false) }
     var floatingOffsetX by rememberSaveable { mutableFloatStateOf(0f) }
@@ -4696,6 +4699,12 @@ private fun WorkspaceScreen(
     if (state.openedFile != null) {
         FileViewerScreen(
             file = state.openedFile,
+            openFiles = state.openedFiles,
+            workspaceFiles = state.workspaceFiles,
+            modernMode = modernFilesMode,
+            onOpenWorkspaceFile = onOpenFile,
+            onSelectOpenFile = { path -> state.workspaceFiles.firstOrNull { it.path == path }?.let(onOpenFile) },
+            onCloseOpenedFile = onCloseOpenedFile,
             editingAllowed = !state.isRunning && !state.projectTerminalRunning && !state.androidBuildRunning,
             onClose = {
                 onCloseFile()
@@ -4888,6 +4897,8 @@ private fun WorkspaceScreen(
                     onRefresh = onRefreshFiles,
                     onLoadDirectory = onLoadProjectDirectory,
                     onOpenFile = onOpenFile,
+                    modernMode = modernFilesMode,
+                    onModernModeChange = { modernFilesMode = it },
                     onUseSuggestedProjectRoot = onUseSuggestedProjectRoot,
                     selectionMode = exportSelectionMode,
                     exportSelection = exportSelection,
@@ -5744,6 +5755,12 @@ private fun AndroidHealthCheckCard(
 @Composable
 private fun FileViewerScreen(
     file: OpenedFileState,
+    openFiles: List<OpenedFileState> = emptyList(),
+    workspaceFiles: List<WorkspaceEntry> = emptyList(),
+    modernMode: Boolean = false,
+    onOpenWorkspaceFile: (WorkspaceEntry) -> Unit = {},
+    onSelectOpenFile: (String) -> Unit = {},
+    onCloseOpenedFile: (String) -> Unit = {},
     editingAllowed: Boolean,
     onClose: () -> Unit,
     onBeginEdit: () -> Unit,
@@ -5830,16 +5847,29 @@ private fun FileViewerScreen(
         EditorPalette.SOLARIZED -> Color(0xFFFDF6E3)
         EditorPalette.DRACULA -> Color(0xFF282A36)
         EditorPalette.LIGHT -> Color(0xFFFFFFFF)
+        EditorPalette.GITHUB_LIGHT, EditorPalette.VSCODE_LIGHT, EditorPalette.ONE_LIGHT, EditorPalette.TOKYO_NIGHT_LIGHT,
+        EditorPalette.CATPPUCCIN_LATTE, EditorPalette.GRUVBOX_LIGHT, EditorPalette.MATERIAL_LIGHT, EditorPalette.AYU_LIGHT,
+        EditorPalette.ATOM_ONE_LIGHT, EditorPalette.LIGHT_PLUS, EditorPalette.QUIET_LIGHT, EditorPalette.KIMBIE_LIGHT,
+        EditorPalette.MINIMAL_LIGHT, EditorPalette.LIGHT_MODERN -> Color(0xFFFFFFFF)
         EditorPalette.MIDNIGHT -> Color(0xFF0D1117)
+        else -> Color(0xFF0D1117)
     }
     val codeText = when (editorPalette) {
         EditorPalette.SOLARIZED -> Color(0xFF657B83)
         EditorPalette.LIGHT -> Color(0xFF24292F)
+        EditorPalette.GITHUB_LIGHT, EditorPalette.VSCODE_LIGHT, EditorPalette.ONE_LIGHT, EditorPalette.TOKYO_NIGHT_LIGHT,
+        EditorPalette.CATPPUCCIN_LATTE, EditorPalette.GRUVBOX_LIGHT, EditorPalette.MATERIAL_LIGHT, EditorPalette.AYU_LIGHT,
+        EditorPalette.ATOM_ONE_LIGHT, EditorPalette.LIGHT_PLUS, EditorPalette.QUIET_LIGHT, EditorPalette.KIMBIE_LIGHT,
+        EditorPalette.MINIMAL_LIGHT, EditorPalette.LIGHT_MODERN -> Color(0xFF24292F)
         else -> Color(0xFFE6EDF3)
     }
     val gutterText = when (editorPalette) {
         EditorPalette.SOLARIZED -> Color(0xFF93A1A1)
         EditorPalette.LIGHT -> Color(0xFF6E7781)
+        EditorPalette.GITHUB_LIGHT, EditorPalette.VSCODE_LIGHT, EditorPalette.ONE_LIGHT, EditorPalette.TOKYO_NIGHT_LIGHT,
+        EditorPalette.CATPPUCCIN_LATTE, EditorPalette.GRUVBOX_LIGHT, EditorPalette.MATERIAL_LIGHT, EditorPalette.AYU_LIGHT,
+        EditorPalette.ATOM_ONE_LIGHT, EditorPalette.LIGHT_PLUS, EditorPalette.QUIET_LIGHT, EditorPalette.KIMBIE_LIGHT,
+        EditorPalette.MINIMAL_LIGHT, EditorPalette.LIGHT_MODERN -> Color(0xFF6E7781)
         else -> Color(0xFF6E7681)
     }
     val toolbarBackground = codeBackground.copy(alpha = 0.94f)
@@ -5866,6 +5896,28 @@ private fun FileViewerScreen(
                             else Icon(Icons.Default.Save, stringResource(R.string.save_file))
                         }
                     } else if (file.content != null) {
+                        Box {
+                            IconButton(onClick = { showEditorPalette = true }) {
+                                Icon(Icons.Default.Palette, stringResource(R.string.editor_color_theme))
+                            }
+                            DropdownMenu(
+                                expanded = showEditorPalette,
+                                onDismissRequest = { showEditorPalette = false },
+                            ) {
+                                EditorPalette.entries.forEach { palette ->
+                                    DropdownMenuItem(
+                                        text = { Text(palette.title) },
+                                        leadingIcon = { if (palette == editorPalette) Icon(Icons.Default.Check, null) },
+                                        onClick = {
+                                            editorPalette = palette
+                                            context.getSharedPreferences("pocket_preferences", Context.MODE_PRIVATE)
+                                                .edit().putString("editor_palette", palette.name).apply()
+                                            showEditorPalette = false
+                                        },
+                                    )
+                                }
+                            }
+                        }
                         // Empty files (e.g. just created) can still be edited; there is just nothing to copy.
                         if (file.content.isNotEmpty()) {
                             IconButton(onClick = {
@@ -5881,6 +5933,9 @@ private fun FileViewerScreen(
                             }
                         }
                         if (file.readOnlyReason == null) {
+                            TextButton(onClick = onBeginEdit, enabled = editingAllowed) {
+                                Text(stringResource(R.string.super_editor))
+                            }
                             IconButton(onClick = onBeginEdit, enabled = editingAllowed) {
                                 Icon(Icons.Default.Edit, stringResource(R.string.edit_file))
                             }
@@ -5891,7 +5946,9 @@ private fun FileViewerScreen(
             )
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        Box(
+            Modifier.fillMaxSize().padding(padding).then(if (modernMode) Modifier.padding(start = 244.dp) else Modifier),
+        ) {
             when {
                 file.loading -> {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -6087,7 +6144,7 @@ private fun FileViewerScreen(
                                     textAlign = TextAlign.End,
                                 )
                                 Text(
-                                    text = lines[idx],
+                                    text = editorHighlightedText(fileName, lines[idx], editorPalette),
                                     modifier = Modifier
                                         .weight(1f)
                                         .padding(end = 12.dp),
@@ -6110,6 +6167,44 @@ private fun FileViewerScreen(
                     Text(stringResource(R.string.file_too_large_description), Modifier.padding(12.dp), fontSize = 12.sp)
                 }
             }
+            if (modernMode) {
+                Surface(
+                    modifier = Modifier.align(Alignment.CenterStart).fillMaxHeight().width(244.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f),
+                    tonalElevation = 2.dp,
+                ) {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp)) {
+                        Text(stringResource(R.string.open_files), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        openFiles.forEach { opened ->
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                                    .background(if (opened.path == file.path) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent)
+                                    .clickable { onSelectOpenFile(opened.path) }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(opened.path.substringAfterLast('/'), Modifier.weight(1f), maxLines = 1)
+                                IconButton(onClick = { onCloseOpenedFile(opened.path) }, modifier = Modifier.size(28.dp)) {
+                                    Icon(Icons.Default.Close, stringResource(R.string.close_file), Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Text(stringResource(R.string.project_files), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        workspaceFiles.forEach { entry ->
+                            Row(
+                                Modifier.fillMaxWidth().clickable(enabled = !entry.isDirectory) { onOpenWorkspaceFile(entry) }
+                                    .padding(start = (entry.depth * 10).dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(if (entry.isDirectory) Icons.Default.Folder else Icons.Default.Description, null, Modifier.size(17.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(entry.name, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -6121,6 +6216,8 @@ private fun FilesTab(
     loading: Boolean,
     suggestedProjectRoot: String?,
     onRefresh: () -> Unit,
+    modernMode: Boolean = true,
+    onModernModeChange: (Boolean) -> Unit = {},
     onLoadDirectory: (String) -> Unit,
     onOpenFile: (WorkspaceEntry) -> Unit,
     onUseSuggestedProjectRoot: () -> Unit,
@@ -6170,6 +6267,18 @@ private fun FilesTab(
         files.any { it.isDirectory && selectionState(it) != ToggleableState.Off }
 
     LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(stringResource(if (modernMode) R.string.files_modern else R.string.files_classic), fontWeight = FontWeight.SemiBold)
+                OutlinedButton(onClick = { onModernModeChange(!modernMode) }) {
+                    Text(stringResource(if (modernMode) R.string.files_switch_to_classic else R.string.files_switch_to_modern))
+                }
+            }
+        }
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),

@@ -13,6 +13,54 @@ enum class EditorPalette(val title: String) {
     SOLARIZED("Solarized"),
     DRACULA("Dracula"),
     LIGHT("Light"),
+    GITHUB_LIGHT("GitHub Light"),
+    GITHUB_DARK("GitHub Dark"),
+    VSCODE_DARK("VS Code Dark"),
+    VSCODE_LIGHT("VS Code Light"),
+    HIGH_CONTRAST("High Contrast"),
+    NORD("Nord"),
+    ONE_DARK("One Dark"),
+    ONE_LIGHT("One Light"),
+    TOKYO_NIGHT("Tokyo Night"),
+    TOKYO_NIGHT_STORM("Tokyo Night Storm"),
+    TOKYO_NIGHT_LIGHT("Tokyo Night Light"),
+    CATPPUCCIN_MOCHA("Catppuccin Mocha"),
+    CATPPUCCIN_LATTE("Catppuccin Latte"),
+    GRUVBOX_DARK("Gruvbox Dark"),
+    GRUVBOX_LIGHT("Gruvbox Light"),
+    MATERIAL_DARK("Material Dark"),
+    MATERIAL_LIGHT("Material Light"),
+    MATERIAL_OCEAN("Material Ocean"),
+    AYU_DARK("Ayu Dark"),
+    AYU_LIGHT("Ayu Light"),
+    AYU_MIRAGE("Ayu Mirage"),
+    PALENIGHT("Palenight"),
+    NIGHT_OWL("Night Owl"),
+    COBALT2("Cobalt2"),
+    SYNTHWAVE_84("SynthWave 84"),
+    ANDROMEDA("Andromeda"),
+    ATOM_ONE_DARK("Atom One Dark"),
+    ATOM_ONE_LIGHT("Atom One Light"),
+    COMMUNITY_MATERIAL("Community Material"),
+    DARK_PLUS("Dark Plus"),
+    LIGHT_PLUS("Light Plus"),
+    QUIET_LIGHT("Quiet Light"),
+    RED("Red"),
+    KIMBIE_DARK("Kimbie Dark"),
+    KIMBIE_LIGHT("Kimbie Light"),
+    TOMORROW_NIGHT_BLUE("Tomorrow Night Blue"),
+    TOMORROW_NIGHT_BRIGHT("Tomorrow Night Bright"),
+    TOMORROW_NIGHT_80S("Tomorrow Night 80s"),
+    MONOKAI_DIMMED("Monokai Dimmed"),
+    SLACK_DARK("Slack Dark"),
+    SLACK_OCHIN("Slack Ochin"),
+    MINIMAL_DARK("Minimal Dark"),
+    MINIMAL_LIGHT("Minimal Light"),
+    SOLARIZED_DARK("Solarized Dark"),
+    HORIZON("Horizon"),
+    SHADES_OF_PURPLE("Shades of Purple"),
+    DARK_MODERN("Dark Modern"),
+    LIGHT_MODERN("Light Modern"),
 }
 
 private data class SyntaxColors(
@@ -32,6 +80,11 @@ private fun colorsFor(palette: EditorPalette): SyntaxColors = when (palette) {
     EditorPalette.DRACULA -> SyntaxColors(Color(0xFFF8F8F2), Color(0xFF6272A4), Color(0xFFF1FA8C), Color(0xFFFF79C6), Color(0xFFBD93F9), Color(0xFF8BE9FD), Color(0xFFFFB86C), Color(0xFF50FA7B))
     EditorPalette.LIGHT -> SyntaxColors(Color(0xFF24292F), Color(0xFF6E7781), Color(0xFF0A3069), Color(0xFFCF222E), Color(0xFF0550AE), Color(0xFF8250DF), Color(0xFF953800), Color(0xFF116329))
     EditorPalette.MIDNIGHT -> SyntaxColors(Color(0xFFE6EDF3), Color(0xFF8B949E), Color(0xFFA5D6FF), Color(0xFFFF7B72), Color(0xFFD2A8FF), Color(0xFF7EE787), Color(0xFFFFA657), Color(0xFFFFD580))
+    EditorPalette.GITHUB_LIGHT, EditorPalette.VSCODE_LIGHT, EditorPalette.ONE_LIGHT, EditorPalette.TOKYO_NIGHT_LIGHT,
+    EditorPalette.CATPPUCCIN_LATTE, EditorPalette.GRUVBOX_LIGHT, EditorPalette.MATERIAL_LIGHT, EditorPalette.AYU_LIGHT,
+    EditorPalette.ATOM_ONE_LIGHT, EditorPalette.LIGHT_PLUS, EditorPalette.QUIET_LIGHT, EditorPalette.KIMBIE_LIGHT,
+    EditorPalette.MINIMAL_LIGHT, EditorPalette.LIGHT_MODERN -> colorsFor(EditorPalette.LIGHT)
+    else -> colorsFor(EditorPalette.MIDNIGHT)
 }
 
 /** A practical registry covering 120+ filename extensions and language families. */
@@ -120,13 +173,27 @@ fun languageForFileName(fileName: String): String =
 fun editorSyntaxTransformation(fileName: String, palette: EditorPalette): VisualTransformation =
     SyntaxTransformation(languageForFileName(fileName), colorsFor(palette))
 
+fun editorHighlightedText(fileName: String, text: String, palette: EditorPalette): AnnotatedString =
+    SyntaxTransformation(languageForFileName(fileName), colorsFor(palette)).highlight(text)
+
 private class SyntaxTransformation(
     private val language: String,
     private val colors: SyntaxColors,
 ) : VisualTransformation {
+    fun highlight(value: String): AnnotatedString {
+        val builder = AnnotatedString.Builder(value)
+        applyTokenStyles(builder, value)
+        return builder.toAnnotatedString()
+    }
+
     override fun filter(text: AnnotatedString): TransformedText {
         val builder = AnnotatedString.Builder(text.text)
-        tokenPattern.findAll(text.text).forEach { match ->
+        applyTokenStyles(builder, text.text)
+        return TransformedText(builder.toAnnotatedString(), OffsetMapping.Identity)
+    }
+
+    private fun applyTokenStyles(builder: AnnotatedString.Builder, value: String) {
+        tokenPattern.findAll(value).forEach { match ->
             val token = match.value
             val color = when {
                 token.startsWith("//") || token.startsWith("/*") || token.startsWith("#") || token.startsWith("--") -> colors.comment
@@ -140,6 +207,5 @@ private class SyntaxTransformation(
             }
             color?.let { builder.addStyle(androidx.compose.ui.text.SpanStyle(color = it), match.range.first, match.range.last + 1) }
         }
-        return TransformedText(builder.toAnnotatedString(), OffsetMapping.Identity)
     }
 }
