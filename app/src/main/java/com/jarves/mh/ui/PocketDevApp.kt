@@ -209,7 +209,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.consume
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -5896,7 +5895,7 @@ private fun FileViewerScreen(
                 actions = {
                     if (modernMode) {
                         IconButton(onClick = { showModernDrawer = !showModernDrawer }) {
-                            Icon(Icons.Default.Menu, stringResource(R.string.open_files))
+                            Icon(Icons.Default.MoreVert, stringResource(R.string.open_files))
                         }
                     }
                     if (file.editing) {
@@ -5963,7 +5962,6 @@ private fun FileViewerScreen(
                         var dragTotal = 0f
                         detectHorizontalDragGestures(
                             onHorizontalDrag = { change, amount ->
-                                change.consume()
                                 dragTotal += amount
                             },
                             onDragEnd = {
