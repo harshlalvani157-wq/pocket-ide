@@ -2508,8 +2508,7 @@ private fun RootScreenHost(
         if (window != null && controller != null) {
             WindowCompat.setDecorFitsSystemWindows(window, false)
             controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller.show(WindowInsetsCompat.Type.statusBars())
-            controller.hide(WindowInsetsCompat.Type.navigationBars())
+            controller.hide(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars())
         }
         onDispose {
             if (window != null && controller != null) {
@@ -4530,8 +4529,7 @@ private fun WorkspaceScreen(
         if (window != null && controller != null) {
             WindowCompat.setDecorFitsSystemWindows(window, false)
             controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller.show(WindowInsetsCompat.Type.statusBars())
-            controller.hide(WindowInsetsCompat.Type.navigationBars())
+            controller.hide(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars())
         }
         onDispose {
             if (window != null && controller != null) {
@@ -4697,7 +4695,7 @@ private fun WorkspaceScreen(
     }
 
     // If a file is open, show the FileViewerScreen on top
-    if (state.openedFile != null) {
+    if (state.openedFile != null && !modernFilesMode) {
         FileViewerScreen(
             file = state.openedFile,
             openFiles = state.openedFiles,
@@ -4764,8 +4762,7 @@ private fun WorkspaceScreen(
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(top = cameraSafeTop),
+            .background(MaterialTheme.colorScheme.background),
         topBar = {
             if (!editorFullscreen) TopAppBar(
                 title = {
@@ -4894,12 +4891,20 @@ private fun WorkspaceScreen(
                 WorkspaceTab.FILES -> FilesTab(
                     files = state.workspaceFiles,
                     openFiles = state.openedFiles,
+                    activeFile = state.openedFile,
                     loading = state.filesLoading,
                     suggestedProjectRoot = state.suggestedProjectRoot,
                     onRefresh = onRefreshFiles,
                     onLoadDirectory = onLoadProjectDirectory,
                     onOpenFile = onOpenFile,
                     onSelectOpenFile = { path -> state.workspaceFiles.firstOrNull { it.path == path }?.let(onOpenFile) },
+                    onCloseFile = onCloseFile,
+                    onBeginEdit = onBeginFileEdit,
+                    onDraftChange = onUpdateFileDraft,
+                    onCancelEdit = onCancelFileEdit,
+                    onSaveFile = onSaveFile,
+                    onReloadFile = onReloadFile,
+                    onDismissConflict = onDismissFileConflict,
                     modernMode = modernFilesMode,
                     onModernModeChange = { modernFilesMode = it },
                     onUseSuggestedProjectRoot = onUseSuggestedProjectRoot,
@@ -6243,79 +6248,86 @@ private fun FileViewerScreen(
 private fun ModernFilesWorkspace(
     files: List<WorkspaceEntry>,
     openFiles: List<OpenedFileState>,
+    activeFile: OpenedFileState?,
     loading: Boolean,
     onRefresh: () -> Unit,
     onLoadDirectory: (String) -> Unit,
     onOpenFile: (WorkspaceEntry) -> Unit,
     onSelectOpenFile: (String) -> Unit,
+    onCloseFile: () -> Unit,
+    onBeginEdit: () -> Unit,
+    onDraftChange: (String) -> Unit,
+    onCancelEdit: () -> Unit,
+    onSaveFile: () -> Unit,
+    onReloadFile: () -> Unit,
+    onDismissConflict: () -> Unit,
     onSwitchToClassic: () -> Unit,
 ) {
-    Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Surface(
-            modifier = Modifier.fillMaxHeight().weight(0.43f),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
-            tonalElevation = 2.dp,
-        ) {
-            Column(Modifier.fillMaxSize()) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Default.Folder, null, Modifier.size(19.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.project_files), Modifier.weight(1f), fontWeight = FontWeight.Bold)
-                    IconButton(onClick = onRefresh, enabled = !loading, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Default.Refresh, stringResource(R.string.action_refresh), Modifier.size(18.dp))
-                    }
-                }
-                HorizontalDivider()
-                if (loading) {
-                    Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(Modifier.size(22.dp), color = PocketOrange)
-                    }
-                } else if (files.isEmpty()) {
-                    Text(stringResource(R.string.no_files), Modifier.padding(14.dp), fontSize = 12.sp)
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(vertical = 6.dp),
-                    ) {
-                        items(files, key = { it.path }) { entry ->
-                            Row(
-                                Modifier.fillMaxWidth()
-                                    .clickable {
-                                        if (entry.isDirectory) onLoadDirectory(entry.path) else onOpenFile(entry)
-                                    }
-                                    .padding(start = (8 + entry.depth * 12).dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    if (entry.isDirectory) Icons.Default.Folder else Icons.Default.Description,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(17.dp),
-                                    tint = if (entry.isDirectory) PocketOrange else MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(entry.name, Modifier.weight(1f), maxLines = 1, fontSize = 12.sp)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        Column(Modifier.fillMaxHeight().weight(0.57f).padding(12.dp)) {
+    var drawerOpen by rememberSaveable { mutableStateOf(false) }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .pointerInput(drawerOpen) {
+                var dragTotal = 0f
+                detectHorizontalDragGestures(
+                    onHorizontalDrag = { _, amount -> dragTotal += amount },
+                    onDragEnd = {
+                        if (dragTotal > 80f) drawerOpen = true
+                        if (dragTotal < -80f) drawerOpen = false
+                    },
+                    onDragCancel = { dragTotal = 0f },
+                )
+            },
+    ) {
+        Column(Modifier.fillMaxSize().padding(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { drawerOpen = true }) {
+                    Icon(Icons.Default.MoreVert, stringResource(R.string.open_files))
+                }
                 Text(
                     stringResource(R.string.files_modern),
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
-                OutlinedButton(onClick = onSwitchToClassic) { Text(stringResource(R.string.files_switch_to_classic), fontSize = 11.sp) }
+                OutlinedButton(onClick = onSwitchToClassic) {
+                    Text(stringResource(R.string.files_switch_to_classic), fontSize = 11.sp)
+                }
             }
             Spacer(Modifier.height(12.dp))
-            Text(stringResource(R.string.open_files), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-            if (openFiles.isEmpty()) {
+            if (activeFile != null) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    openFiles.forEach { opened ->
+                        TextButton(
+                            onClick = { onSelectOpenFile(opened.path) },
+                            colors = ButtonDefaults.textButtonColors(
+                                contentColor = if (opened.path == activeFile.path) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
+                        ) {
+                            Text(opened.path.substringAfterLast('/'), maxLines = 1, fontSize = 12.sp)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Box(Modifier.fillMaxWidth().weight(1f)) {
+                    FileViewerScreen(
+                        file = activeFile,
+                        modernMode = false,
+                        editingAllowed = true,
+                        onClose = onCloseFile,
+                        onBeginEdit = onBeginEdit,
+                        onDraftChange = onDraftChange,
+                        onCancelEdit = onCancelEdit,
+                        onSave = onSaveFile,
+                        onReload = onReloadFile,
+                        onDismissConflict = onDismissConflict,
+                    )
+                }
+            } else if (openFiles.isEmpty()) {
                 Surface(
                     Modifier.fillMaxWidth().padding(top = 8.dp),
                     shape = RoundedCornerShape(12.dp),
@@ -6348,6 +6360,59 @@ private fun ModernFilesWorkspace(
                 }
             }
         }
+        if (drawerOpen) {
+            Surface(
+                Modifier.align(Alignment.CenterStart).fillMaxHeight().width(300.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                tonalElevation = 6.dp,
+            ) {
+                Column(Modifier.fillMaxSize()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Default.Folder, null, Modifier.size(19.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.project_files), Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                        IconButton(onClick = onRefresh, enabled = !loading, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Default.Refresh, stringResource(R.string.action_refresh), Modifier.size(18.dp))
+                        }
+                        IconButton(onClick = { drawerOpen = false }, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Default.Close, stringResource(R.string.action_close), Modifier.size(18.dp))
+                        }
+                    }
+                    HorizontalDivider()
+                    if (loading) {
+                        Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(Modifier.size(22.dp), color = PocketOrange)
+                        }
+                    } else if (files.isEmpty()) {
+                        Text(stringResource(R.string.no_files), Modifier.padding(14.dp), fontSize = 12.sp)
+                    } else {
+                        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 6.dp)) {
+                            items(files, key = { it.path }) { entry ->
+                                Row(
+                                    Modifier.fillMaxWidth().clickable {
+                                        if (entry.isDirectory) onLoadDirectory(entry.path)
+                                        else { onOpenFile(entry); drawerOpen = false }
+                                    }.padding(start = (8 + entry.depth * 12).dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        if (entry.isDirectory) Icons.Default.Folder else Icons.Default.Description,
+                                        null,
+                                        Modifier.size(17.dp),
+                                        tint = if (entry.isDirectory) PocketOrange else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(entry.name, Modifier.weight(1f), maxLines = 1, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -6356,6 +6421,7 @@ private fun ModernFilesWorkspace(
 private fun FilesTab(
     files: List<WorkspaceEntry>,
     openFiles: List<OpenedFileState> = emptyList(),
+    activeFile: OpenedFileState? = null,
     loading: Boolean,
     suggestedProjectRoot: String?,
     onRefresh: () -> Unit,
@@ -6364,6 +6430,13 @@ private fun FilesTab(
     onLoadDirectory: (String) -> Unit,
     onOpenFile: (WorkspaceEntry) -> Unit,
     onSelectOpenFile: (String) -> Unit = {},
+    onCloseFile: () -> Unit = {},
+    onBeginEdit: () -> Unit = {},
+    onDraftChange: (String) -> Unit = {},
+    onCancelEdit: () -> Unit = {},
+    onSaveFile: () -> Unit = {},
+    onReloadFile: () -> Unit = {},
+    onDismissConflict: () -> Unit = {},
     onUseSuggestedProjectRoot: () -> Unit,
     selectionMode: Boolean,
     exportSelection: ExportSelection,
@@ -6414,11 +6487,19 @@ private fun FilesTab(
         ModernFilesWorkspace(
             files = files,
             openFiles = openFiles,
+            activeFile = activeFile,
             loading = loading,
             onRefresh = onRefresh,
             onLoadDirectory = onLoadDirectory,
             onOpenFile = onOpenFile,
             onSelectOpenFile = onSelectOpenFile,
+            onCloseFile = onCloseFile,
+            onBeginEdit = onBeginEdit,
+            onDraftChange = onDraftChange,
+            onCancelEdit = onCancelEdit,
+            onSaveFile = onSaveFile,
+            onReloadFile = onReloadFile,
+            onDismissConflict = onDismissConflict,
             onSwitchToClassic = { onModernModeChange(false) },
         )
         return
