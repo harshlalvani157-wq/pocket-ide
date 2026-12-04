@@ -115,6 +115,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -459,6 +460,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     @Volatile private var androidBuildStopRequested: Boolean = false
     @Volatile private var androidLogcatProcess: Process? = null
     private var androidLogcatJob: kotlinx.coroutines.Job? = null
+    private var fileAutosaveJob: Job? = null
+    private var restoredFileSessions: Map<String, AppPreferences.OpenFileSession> = emptyMap()
     private var diagnosticsJob: kotlinx.coroutines.Job? = null
     private var lastDiagnosticsRefreshAtElapsedMillis = 0L
     private var cachedRecentExitSummary: String? = null
@@ -3181,6 +3184,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val msgs = saved.ifEmpty { listOf(ChatMessage(fromUser = false, text = "Hi! Tell me what you want to build or change.")) }
         val androidBuild = loadAndroidBuildRecord(project.id)
         val projectCodeServer = codeServerManager.runningServer(project.id)
+        val savedOpenFiles = preferences.loadOpenFileSession(project.id)
+        restoredFileSessions = savedOpenFiles.second.associateBy { it.path }
+        val restoredOpenedFiles = savedOpenFiles.second.map { session ->
+            OpenedFileState(path = session.path, draft = session.draft.orEmpty(), editing = session.editing, dirty = session.dirty)
+        }
+        val restoredActive = savedOpenFiles.first?.let { path -> restoredOpenedFiles.firstOrNull { it.path == path } }
+            ?: restoredOpenedFiles.firstOrNull()
         _state.update {
             it.copy(
                 activeProject = project,
@@ -3192,6 +3202,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 projectChats = chats,
                 activeChatId = activeChat.id,
                 messages = msgs,
+                openedFiles = restoredOpenedFiles,
+                openedFile = restoredActive,
                 liveProcess = emptyList(),
                 liveThinking = false,
                 taskStartedAtMillis = null,
@@ -3230,6 +3242,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 androidBuildRecentDurationsMillis = androidBuild.recentDurationsMillis,
             )
         }
+        restoredOpenedFiles.forEach { file -> loadOpenedFile(project, file.path) }
         refreshProjectFiles()
         viewModelScope.launch {
             val pending = activeRuntime().loadPendingChanges(project.id)
@@ -3240,6 +3253,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun closeProject() {
         val active = _state.value.activeProject
         persistMessages()
+        persistOpenFileSession()
+        flushFileAutosave()
         if (_state.value.isRunning || _state.value.projectTerminalRunning || _state.value.androidBuildRunning) {
             _state.update {
                 it.copy(
@@ -4230,6 +4245,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _state.update { it.copy(openedFile = opened, openedFiles = it.openedFiles + opened) }
             loadOpenedFile(project, entry.path)
         }
+        persistOpenFileSession()
     }
 
     private fun loadOpenedFile(project: Project, path: String, targetLine: Int? = null, targetColumn: Int? = null) {
@@ -4268,13 +4284,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             if (_state.value.openedFiles.any { it.path == path }) {
-                val updated = loaded.copy(targetLine = targetLine, targetColumn = targetColumn)
+                val saved = restoredFileSessions[path]
+                val updated = loaded.copy(
+                    draft = saved?.draft ?: loaded.draft,
+                    editing = saved?.editing ?: loaded.editing,
+                    dirty = saved?.dirty == true && saved.draft != loaded.content,
+                    targetLine = targetLine,
+                    targetColumn = targetColumn,
+                )
                 _state.update { current ->
                     current.copy(
                         openedFile = if (current.openedFile?.path == path) updated else current.openedFile,
                         openedFiles = current.openedFiles.map { if (it.path == path) updated else it },
                     )
                 }
+                persistOpenFileSession()
             }
         }
     }
@@ -4294,6 +4318,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             else -> remaining.lastOrNull()
         }
         _state.update { it.copy(openedFile = nextActive, openedFiles = remaining) }
+        persistOpenFileSession()
     }
 
     private fun updateOpenedFile(updated: OpenedFileState) {
@@ -4303,6 +4328,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 openedFiles = current.openedFiles.map { if (it.path == updated.path) updated else it },
             )
         }
+        persistOpenFileSession()
     }
 
     fun beginFileEdit() {
@@ -4318,11 +4344,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val opened = _state.value.openedFile ?: return
         if (!opened.editing || opened.saving) return
         updateOpenedFile(opened.copy(draft = value, dirty = value != opened.content, conflict = false))
+        scheduleFileAutosave()
     }
 
     fun cancelFileEdit() {
         val opened = _state.value.openedFile ?: return
         updateOpenedFile(opened.copy(editing = false, draft = opened.content.orEmpty(), dirty = false, conflict = false))
+        fileAutosaveJob?.cancel()
     }
 
     fun reloadOpenedFile() {
@@ -4345,6 +4373,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             current.projectTerminalRunning || current.androidBuildRunning
         ) return
         updateOpenedFile(opened.copy(saving = true, conflict = false))
+        fileAutosaveJob?.cancel()
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
@@ -4378,6 +4407,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     updateOpenedFile(current.copy(saving = false, conflict = true))
                 }
                 result.isSuccess -> {
+                    restoredFileSessions = restoredFileSessions - opened.path
+                    persistOpenFileSession()
                     _state.update { it.copy(toastMessage = str(R.string.file_saved)) }
                     invalidateFolderMetadata(project.id, listOf(opened.path))
                     refreshProjectFiles()
@@ -4391,6 +4422,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+
+    private fun persistOpenFileSession() {
+        val project = _state.value.activeProject ?: return
+        val current = _state.value
+        preferences.saveOpenFileSession(
+            projectId = project.id,
+            activePath = current.openedFile?.path,
+            files = current.openedFiles.map { file ->
+                AppPreferences.OpenFileSession(
+                    path = file.path,
+                    draft = file.draft.takeIf { file.dirty || file.editing },
+                    dirty = file.dirty,
+                    editing = file.editing,
+                )
+            },
+        )
+    }
+
+    private fun scheduleFileAutosave() {
+        fileAutosaveJob?.cancel()
+        fileAutosaveJob = viewModelScope.launch {
+            delay(FILE_AUTOSAVE_DEBOUNCE_MS)
+            saveOpenedFile()
+        }
+    }
+
+    private fun flushFileAutosave() {
+        fileAutosaveJob?.cancel()
+        if (_state.value.openedFile?.dirty == true) saveOpenedFile()
+    }
 
     private fun readWorkspaceDirectory(project: Project, relativePath: String): List<WorkspaceEntry> {
         val root = projectWorkspaceRoot(project)
@@ -5611,6 +5672,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        persistOpenFileSession()
+        flushFileAutosave()
         stopAndroidLogcat()
         super.onCleared()
     }
@@ -5627,6 +5690,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         private const val RECENT_EXIT_CACHE_MS = 60_000L
         private const val MINIMUM_INITIALIZATION_SCREEN_MS = 3_000L
         private const val MAX_EDITABLE_FILE_BYTES = 512_000L
+        private const val FILE_AUTOSAVE_DEBOUNCE_MS = 650L
         private const val MAX_PROJECT_TERMINAL_HISTORY = 100
         private const val MAX_PROJECT_TERMINAL_OUTPUT = 200_000
         private const val MAX_ANDROID_BUILD_LOG = 300_000

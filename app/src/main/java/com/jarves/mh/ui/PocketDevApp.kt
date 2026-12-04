@@ -4901,6 +4901,7 @@ private fun WorkspaceScreen(
                     onOpenFile = onOpenFile,
                     onSelectOpenFile = { path -> state.workspaceFiles.firstOrNull { it.path == path }?.let(onOpenFile) },
                     onCloseFile = onCloseFile,
+                    onCloseOpenedFile = onCloseOpenedFile,
                     onBeginEdit = onBeginFileEdit,
                     onDraftChange = onUpdateFileDraft,
                     onCancelEdit = onCancelFileEdit,
@@ -5779,6 +5780,8 @@ private fun FileViewerScreen(
     onSave: () -> Unit,
     onReload: () -> Unit,
     onDismissConflict: () -> Unit,
+    drawerOpen: Boolean = false,
+    onDrawerOpenChange: (Boolean) -> Unit = {},
 ) {
     val fileName = file.path.substringAfterLast('/')
     val ext = fileName.substringAfterLast('.', "")
@@ -5790,7 +5793,6 @@ private fun FileViewerScreen(
     var showUnsavedDialog by remember { mutableStateOf(false) }
     var showFind by remember { mutableStateOf(false) }
     var showEditorPalette by remember { mutableStateOf(false) }
-    var showModernDrawer by rememberSaveable(file.path) { mutableStateOf(false) }
     var editorPalette by rememberSaveable {
         mutableStateOf(
             runCatching {
@@ -5902,7 +5904,7 @@ private fun FileViewerScreen(
                 },
                 actions = {
                     if (modernMode) {
-                        IconButton(onClick = { showModernDrawer = !showModernDrawer }) {
+                            IconButton(onClick = { onDrawerOpenChange(!drawerOpen) }) {
                             Icon(Icons.Default.MoreVert, stringResource(R.string.open_files))
                         }
                     }
@@ -5998,15 +6000,15 @@ private fun FileViewerScreen(
         Box(
             Modifier.fillMaxSize().padding(padding).then(
                 if (modernMode) {
-                    Modifier.pointerInput(file.path, showModernDrawer) {
+                    Modifier.pointerInput(file.path, drawerOpen) {
                         var dragTotal = 0f
                         detectHorizontalDragGestures(
                             onHorizontalDrag = { change, amount ->
                                 dragTotal += amount
                             },
                             onDragEnd = {
-                                if (dragTotal > 80f) showModernDrawer = true
-                                if (dragTotal < -80f) showModernDrawer = false
+                                if (dragTotal > 80f) onDrawerOpenChange(true)
+                                if (dragTotal < -80f) onDrawerOpenChange(false)
                             },
                             onDragCancel = { dragTotal = 0f },
                         )
@@ -6232,56 +6234,6 @@ private fun FileViewerScreen(
                     Text(stringResource(R.string.file_too_large_description), Modifier.padding(12.dp), fontSize = 12.sp)
                 }
             }
-            AnimatedVisibility(
-                visible = modernMode && showModernDrawer,
-                enter = slideInHorizontally(initialOffsetX = { -it }) + fadeIn(),
-                exit = slideOutHorizontally(targetOffsetX = { -it }) + fadeOut(),
-                modifier = Modifier.align(Alignment.CenterStart),
-            ) {
-                Surface(
-                    modifier = Modifier.fillMaxHeight().width(300.dp),
-                    shape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
-                    color = Color(0xFF090B10),
-                    contentColor = Color(0xFFF4F7FB),
-                    tonalElevation = 2.dp,
-                ) {
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.open_files), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            IconButton(onClick = { showModernDrawer = false }) {
-                                Icon(Icons.Default.Close, stringResource(R.string.action_close))
-                            }
-                        }
-                        openFiles.forEach { opened ->
-                            Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                                    .background(if (opened.path == file.path) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent)
-                                    .clickable { onSelectOpenFile(opened.path) }
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(opened.path.substringAfterLast('/'), Modifier.weight(1f), maxLines = 1, fontSize = 15.sp)
-                                IconButton(onClick = { onCloseOpenedFile(opened.path) }, modifier = Modifier.size(28.dp)) {
-                                    Icon(Icons.Default.Close, stringResource(R.string.close_file), Modifier.size(16.dp))
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Text(stringResource(R.string.project_files), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                        workspaceFiles.forEach { entry ->
-                            Row(
-                                Modifier.fillMaxWidth().clickable(enabled = !entry.isDirectory) { onOpenWorkspaceFile(entry) }
-                                    .padding(start = (entry.depth * 10).dp, top = 6.dp, bottom = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(if (entry.isDirectory) Icons.Default.Folder else Icons.Default.Description, null, Modifier.size(17.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(entry.name, maxLines = 1, fontSize = 15.sp)
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 }
@@ -6297,6 +6249,7 @@ private fun ModernFilesWorkspace(
     onOpenFile: (WorkspaceEntry) -> Unit,
     onSelectOpenFile: (String) -> Unit,
     onCloseFile: () -> Unit,
+    onCloseOpenedFile: (String) -> Unit,
     onBeginEdit: () -> Unit,
     onDraftChange: (String) -> Unit,
     onCancelEdit: () -> Unit,
@@ -6339,6 +6292,9 @@ private fun ModernFilesWorkspace(
                     onSave = onSaveFile,
                     onReload = onReloadFile,
                     onDismissConflict = onDismissConflict,
+                    onCloseOpenedFile = onCloseOpenedFile,
+                    drawerOpen = drawerOpen,
+                    onDrawerOpenChange = { drawerOpen = it },
                 )
             }
         } else {
@@ -6372,12 +6328,15 @@ private fun ModernFilesWorkspace(
                 }
             }
         }
-        AnimatedVisibility(
-            visible = drawerOpen,
-            enter = slideInHorizontally(initialOffsetX = { -it }) + fadeIn(),
-            exit = slideOutHorizontally(targetOffsetX = { -it }) + fadeOut(),
-            modifier = Modifier.align(Alignment.CenterStart),
+        if (drawerOpen) androidx.compose.ui.window.Popup(
+            alignment = Alignment.TopStart,
+            onDismissRequest = { drawerOpen = false },
         ) {
+            AnimatedVisibility(
+                visible = drawerOpen,
+                enter = slideInHorizontally(initialOffsetX = { -it }) + fadeIn(),
+                exit = slideOutHorizontally(targetOffsetX = { -it }) + fadeOut(),
+            ) {
             Surface(
                 Modifier.fillMaxHeight().width(300.dp),
                 shape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
@@ -6401,6 +6360,33 @@ private fun ModernFilesWorkspace(
                         }
                     }
                     HorizontalDivider()
+                    if (openFiles.isNotEmpty()) {
+                        Text(
+                            stringResource(R.string.open_files),
+                            Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = PocketOrange,
+                        )
+                        openFiles.forEach { opened ->
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                                    .background(if (opened.path == activeFile?.path) PocketOrange.copy(alpha = 0.18f) else Color.Transparent)
+                                    .clickable {
+                                        onSelectOpenFile(opened.path)
+                                        drawerOpen = false
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(opened.path.substringAfterLast('/'), Modifier.weight(1f), maxLines = 1, fontSize = 15.sp)
+                                IconButton(onClick = { onCloseOpenedFile(opened.path) }, modifier = Modifier.size(28.dp)) {
+                                    Icon(Icons.Default.Close, stringResource(R.string.close_file), Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                    }
                     if (loading) {
                         Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator(Modifier.size(22.dp), color = PocketOrange)
@@ -6433,8 +6419,6 @@ private fun ModernFilesWorkspace(
             }
         }
     }
-}
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FilesTab(
@@ -6450,6 +6434,7 @@ private fun FilesTab(
     onOpenFile: (WorkspaceEntry) -> Unit,
     onSelectOpenFile: (String) -> Unit = {},
     onCloseFile: () -> Unit = {},
+    onCloseOpenedFile: (String) -> Unit = { onCloseFile() },
     onBeginEdit: () -> Unit = {},
     onDraftChange: (String) -> Unit = {},
     onCancelEdit: () -> Unit = {},
@@ -6513,6 +6498,7 @@ private fun FilesTab(
             onOpenFile = onOpenFile,
             onSelectOpenFile = onSelectOpenFile,
             onCloseFile = onCloseFile,
+            onCloseOpenedFile = onCloseOpenedFile,
             onBeginEdit = onBeginEdit,
             onDraftChange = onDraftChange,
             onCancelEdit = onCancelEdit,

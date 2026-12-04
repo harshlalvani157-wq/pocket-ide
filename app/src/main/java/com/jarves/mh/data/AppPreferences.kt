@@ -22,6 +22,60 @@ import java.time.Instant
 class AppPreferences(private val context: Context) {
     private val preferences = context.getSharedPreferences("pocket_preferences", Context.MODE_PRIVATE)
 
+    data class OpenFileSession(
+        val path: String,
+        val draft: String? = null,
+        val dirty: Boolean = false,
+        val editing: Boolean = false,
+    )
+
+    fun saveOpenFileSession(
+        projectId: String,
+        activePath: String?,
+        files: List<OpenFileSession>,
+    ) {
+        val filesJson = JSONArray().apply {
+            files.distinctBy { it.path }.forEach { file ->
+                put(JSONObject().apply {
+                    put("path", file.path)
+                    file.draft?.let { put("draft", it) }
+                    put("dirty", file.dirty)
+                    put("editing", file.editing)
+                })
+            }
+        }
+        preferences.edit().putString(
+            openFileSessionKey(projectId),
+            JSONObject().apply {
+                put("activePath", activePath ?: JSONObject.NULL)
+                put("files", filesJson)
+            }.toString(),
+        ).apply()
+    }
+
+    fun loadOpenFileSession(projectId: String): Pair<String?, List<OpenFileSession>> {
+        val raw = preferences.getString(openFileSessionKey(projectId), null) ?: return null to emptyList()
+        return runCatching {
+            val root = JSONObject(raw)
+            val active = root.optString("activePath").takeIf { it.isNotBlank() && it != "null" }
+            val files = root.optJSONArray("files")?.let { array ->
+                (0 until array.length()).mapNotNull { index ->
+                    val item = array.optJSONObject(index) ?: return@mapNotNull null
+                    val path = item.optString("path").trim('/').takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    OpenFileSession(
+                        path = path,
+                        draft = item.optString("draft").takeIf { item.has("draft") },
+                        dirty = item.optBoolean("dirty", false),
+                        editing = item.optBoolean("editing", false),
+                    )
+                }
+            }.orEmpty()
+            active to files
+        }.getOrDefault(null to emptyList())
+    }
+
+    private fun openFileSessionKey(projectId: String): String = "open_file_session_$projectId"
+
     var onboardingComplete: Boolean
         get() = preferences.getBoolean("onboarding_complete", false)
         set(value) { preferences.edit().putBoolean("onboarding_complete", value).apply() }
