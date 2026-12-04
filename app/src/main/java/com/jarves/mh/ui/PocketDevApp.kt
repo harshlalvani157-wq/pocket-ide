@@ -27,6 +27,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.StartOffset
 import androidx.compose.animation.core.animateFloat
@@ -4546,10 +4550,7 @@ private fun WorkspaceScreen(
     val density = LocalDensity.current
     val rootInsets = ViewCompat.getRootWindowInsets(windowView)
     val cameraSafeTop = with(density) {
-        maxOf(
-            rootInsets?.getInsets(WindowInsetsCompat.Type.displayCutout())?.top ?: 0,
-            rootInsets?.getInsets(WindowInsetsCompat.Type.statusBars())?.top ?: 0,
-        ).toDp()
+        (rootInsets?.getInsets(WindowInsetsCompat.Type.displayCutout())?.top ?: 0).toDp()
     }
     val keyboardVisible = WindowInsets.ime.getBottom(density) > 0
     var pendingAndroidAction by remember { mutableStateOf<AndroidAction?>(null) }
@@ -4762,7 +4763,8 @@ private fun WorkspaceScreen(
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(MaterialTheme.colorScheme.background)
+            .padding(top = cameraSafeTop),
         topBar = {
             if (!editorFullscreen) TopAppBar(
                 title = {
@@ -5885,7 +5887,8 @@ private fun FileViewerScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            Column {
+                TopAppBar(
                 title = {
                     Column {
                         Text(fileName, fontWeight = FontWeight.SemiBold)
@@ -5956,8 +5959,40 @@ private fun FileViewerScreen(
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-            )
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                )
+                if (modernMode && openFiles.size > 1) {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                            .background(MaterialTheme.colorScheme.background)
+                            .padding(horizontal = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        openFiles.forEach { opened ->
+                            val selected = opened.path == file.path
+                            Column(
+                                Modifier.widthIn(min = 92.dp, max = 180.dp)
+                                    .clickable { onSelectOpenFile(opened.path) }
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                            ) {
+                                Text(
+                                    opened.path.substringAfterLast('/'),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.height(5.dp))
+                                Box(
+                                    Modifier.fillMaxWidth().height(2.dp)
+                                        .background(if (selected) PocketOrange else Color.Transparent),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         },
     ) { padding ->
         Box(
@@ -6197,15 +6232,22 @@ private fun FileViewerScreen(
                     Text(stringResource(R.string.file_too_large_description), Modifier.padding(12.dp), fontSize = 12.sp)
                 }
             }
-            if (modernMode && showModernDrawer) {
+            AnimatedVisibility(
+                visible = modernMode && showModernDrawer,
+                enter = slideInHorizontally(initialOffsetX = { -it }) + fadeIn(),
+                exit = slideOutHorizontally(targetOffsetX = { -it }) + fadeOut(),
+                modifier = Modifier.align(Alignment.CenterStart),
+            ) {
                 Surface(
-                    modifier = Modifier.align(Alignment.CenterStart).fillMaxHeight().width(280.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f),
+                    modifier = Modifier.fillMaxHeight().width(300.dp),
+                    shape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
+                    color = Color(0xFF090B10),
+                    contentColor = Color(0xFFF4F7FB),
                     tonalElevation = 2.dp,
                 ) {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(R.string.open_files), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.open_files), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             IconButton(onClick = { showModernDrawer = false }) {
                                 Icon(Icons.Default.Close, stringResource(R.string.action_close))
                             }
@@ -6218,7 +6260,7 @@ private fun FileViewerScreen(
                                     .padding(horizontal = 8.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(opened.path.substringAfterLast('/'), Modifier.weight(1f), maxLines = 1)
+                                Text(opened.path.substringAfterLast('/'), Modifier.weight(1f), maxLines = 1, fontSize = 15.sp)
                                 IconButton(onClick = { onCloseOpenedFile(opened.path) }, modifier = Modifier.size(28.dp)) {
                                     Icon(Icons.Default.Close, stringResource(R.string.close_file), Modifier.size(16.dp))
                                 }
@@ -6234,7 +6276,7 @@ private fun FileViewerScreen(
                             ) {
                                 Icon(if (entry.isDirectory) Icons.Default.Folder else Icons.Default.Description, null, Modifier.size(17.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text(entry.name, maxLines = 1)
+                                Text(entry.name, maxLines = 1, fontSize = 15.sp)
                             }
                         }
                     }
@@ -6280,54 +6322,42 @@ private fun ModernFilesWorkspace(
                 )
             },
     ) {
-        Column(Modifier.fillMaxSize().padding(12.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { drawerOpen = true }) {
-                    Icon(Icons.Default.MoreVert, stringResource(R.string.open_files))
-                }
-                Text(
-                    stringResource(R.string.files_modern),
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+        if (activeFile != null) {
+            Box(Modifier.fillMaxSize()) {
+                FileViewerScreen(
+                    file = activeFile,
+                    openFiles = openFiles,
+                    workspaceFiles = files,
+                    modernMode = true,
+                    onOpenWorkspaceFile = onOpenFile,
+                    onSelectOpenFile = onSelectOpenFile,
+                    editingAllowed = true,
+                    onClose = onCloseFile,
+                    onBeginEdit = onBeginEdit,
+                    onDraftChange = onDraftChange,
+                    onCancelEdit = onCancelEdit,
+                    onSave = onSaveFile,
+                    onReload = onReloadFile,
+                    onDismissConflict = onDismissConflict,
                 )
-                OutlinedButton(onClick = onSwitchToClassic) {
-                    Text(stringResource(R.string.files_switch_to_classic), fontSize = 11.sp)
-                }
             }
-            Spacer(Modifier.height(12.dp))
-            if (activeFile != null) {
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    openFiles.forEach { opened ->
-                        TextButton(
-                            onClick = { onSelectOpenFile(opened.path) },
-                            colors = ButtonDefaults.textButtonColors(
-                                contentColor = if (opened.path == activeFile.path) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            ),
-                        ) {
-                            Text(opened.path.substringAfterLast('/'), maxLines = 1, fontSize = 12.sp)
-                        }
+        } else {
+            Column(Modifier.fillMaxSize().padding(12.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { drawerOpen = true }) {
+                        Icon(Icons.Default.MoreVert, stringResource(R.string.open_files))
+                    }
+                    Text(
+                        stringResource(R.string.files_modern),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    OutlinedButton(onClick = onSwitchToClassic) {
+                        Text(stringResource(R.string.files_switch_to_classic), fontSize = 11.sp)
                     }
                 }
-                Spacer(Modifier.height(6.dp))
-                Box(Modifier.fillMaxWidth().weight(1f)) {
-                    FileViewerScreen(
-                        file = activeFile,
-                        modernMode = false,
-                        editingAllowed = true,
-                        onClose = onCloseFile,
-                        onBeginEdit = onBeginEdit,
-                        onDraftChange = onDraftChange,
-                        onCancelEdit = onCancelEdit,
-                        onSave = onSaveFile,
-                        onReload = onReloadFile,
-                        onDismissConflict = onDismissConflict,
-                    )
-                }
-            } else if (openFiles.isEmpty()) {
+                Spacer(Modifier.height(12.dp))
                 Surface(
                     Modifier.fillMaxWidth().padding(top = 8.dp),
                     shape = RoundedCornerShape(12.dp),
@@ -6340,30 +6370,19 @@ private fun ModernFilesWorkspace(
                         Text(stringResource(R.string.modern_editor_empty_description), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-            } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(top = 8.dp)) {
-                    items(openFiles, key = { it.path }) { opened ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { onSelectOpenFile(opened.path) }
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
-                                .padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Default.Description, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(opened.path.substringAfterLast('/'), maxLines = 1)
-                                Text(opened.path, maxLines = 1, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
             }
         }
-        if (drawerOpen) {
+        AnimatedVisibility(
+            visible = drawerOpen,
+            enter = slideInHorizontally(initialOffsetX = { -it }) + fadeIn(),
+            exit = slideOutHorizontally(targetOffsetX = { -it }) + fadeOut(),
+            modifier = Modifier.align(Alignment.CenterStart),
+        ) {
             Surface(
-                Modifier.align(Alignment.CenterStart).fillMaxHeight().width(300.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
+                Modifier.fillMaxHeight().width(300.dp),
+                shape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
+                color = Color(0xFF090B10),
+                contentColor = Color(0xFFF4F7FB),
                 tonalElevation = 6.dp,
             ) {
                 Column(Modifier.fillMaxSize()) {
@@ -6373,7 +6392,7 @@ private fun ModernFilesWorkspace(
                     ) {
                         Icon(Icons.Default.Folder, null, Modifier.size(19.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.project_files), Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.project_files), Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         IconButton(onClick = onRefresh, enabled = !loading, modifier = Modifier.size(32.dp)) {
                             Icon(Icons.Default.Refresh, stringResource(R.string.action_refresh), Modifier.size(18.dp))
                         }
@@ -6405,7 +6424,7 @@ private fun ModernFilesWorkspace(
                                         tint = if (entry.isDirectory) PocketOrange else MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     Spacer(Modifier.width(6.dp))
-                                    Text(entry.name, Modifier.weight(1f), maxLines = 1, fontSize = 12.sp)
+                                    Text(entry.name, Modifier.weight(1f), maxLines = 1, fontSize = 15.sp)
                                 }
                             }
                         }
