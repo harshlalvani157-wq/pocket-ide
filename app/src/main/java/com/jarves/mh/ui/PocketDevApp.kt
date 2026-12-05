@@ -213,6 +213,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.input.pointer.consume
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.text.TextStyle
@@ -224,6 +225,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -6316,19 +6318,50 @@ private fun ModernFilesWorkspace(
     drawerTopInset: androidx.compose.ui.unit.Dp,
 ) {
     var drawerOpen by rememberSaveable { mutableStateOf(false) }
+    val density = LocalDensity.current
+    val drawerWidthPx = with(density) { 300.dp.toPx() }
+    val drawerOffset = remember { Animatable(-drawerWidthPx) }
+    val drawerHeaderOffset = with(density) { -64.dp.roundToPx() }
+    val drawerScope = rememberCoroutineScope()
+
+    fun settleDrawer(open: Boolean) {
+        drawerOpen = open
+        drawerScope.launch {
+            drawerOffset.animateTo(
+                targetValue = if (open) 0f else -drawerWidthPx,
+                animationSpec = tween(durationMillis = 220),
+            )
+        }
+    }
+
+    LaunchedEffect(drawerWidthPx) {
+        drawerOffset.snapTo(if (drawerOpen) 0f else -drawerWidthPx)
+    }
+
     Box(
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .pointerInput(drawerOpen) {
-                var dragTotal = 0f
-                detectHorizontalDragGestures(
-                    onHorizontalDrag = { _, amount -> dragTotal += amount },
-                    onDragEnd = {
-                        if (dragTotal > 80f) drawerOpen = true
-                        if (dragTotal < -80f) drawerOpen = false
+            .pointerInput(drawerOpen, drawerWidthPx) {
+                var trackingEdgeDrag = false
+                detectDragGestures(
+                    onDragStart = { start ->
+                        trackingEdgeDrag = !drawerOpen && start.x <= with(density) { 28.dp.toPx() }
                     },
-                    onDragCancel = { dragTotal = 0f },
+                    onDrag = { change, amount ->
+                        if (trackingEdgeDrag) {
+                            change.consume()
+                            drawerOffset.snapTo((drawerOffset.value + amount.x).coerceIn(-drawerWidthPx, 0f))
+                        }
+                    },
+                    onDragEnd = {
+                        if (trackingEdgeDrag) settleDrawer(drawerOffset.value > -drawerWidthPx / 2f)
+                        trackingEdgeDrag = false
+                    },
+                    onDragCancel = {
+                        if (trackingEdgeDrag) settleDrawer(drawerOffset.value > -drawerWidthPx / 2f)
+                        trackingEdgeDrag = false
+                    },
                 )
             },
     ) {
@@ -6351,13 +6384,13 @@ private fun ModernFilesWorkspace(
                     onDismissConflict = onDismissConflict,
                     onCloseOpenedFile = onCloseOpenedFile,
                     drawerOpen = drawerOpen,
-                    onDrawerOpenChange = { drawerOpen = it },
+                    onDrawerOpenChange = { settleDrawer(it) },
                 )
             }
         } else {
             Column(Modifier.fillMaxSize().padding(12.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { drawerOpen = true }) {
+                    IconButton(onClick = { settleDrawer(true) }) {
                         Icon(Icons.Default.MoreVert, stringResource(R.string.open_files))
                     }
                     Text(
@@ -6385,26 +6418,33 @@ private fun ModernFilesWorkspace(
                 }
             }
         }
-        if (drawerOpen) androidx.compose.ui.window.Popup(
+        if (drawerOpen || drawerOffset.value > -drawerWidthPx + 0.5f) androidx.compose.ui.window.Popup(
             alignment = Alignment.TopStart,
-            onDismissRequest = { drawerOpen = false },
+            onDismissRequest = { settleDrawer(false) },
+            offset = IntOffset(0, drawerHeaderOffset),
             properties = androidx.compose.ui.window.PopupProperties(
-                focusable = true,
+                focusable = drawerOpen,
                 dismissOnBackPress = true,
                 dismissOnClickOutside = true,
             ),
         ) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.42f))) {
-            AnimatedVisibility(
-                visible = drawerOpen,
-                enter = slideInHorizontally(initialOffsetX = { -it }) + fadeIn(),
-                exit = slideOutHorizontally(targetOffsetX = { -it }) + fadeOut(),
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(top = drawerTopInset),
-            ) {
             Surface(
-                Modifier.fillMaxHeight().width(300.dp),
+                Modifier
+                    .fillMaxHeight()
+                    .width(300.dp)
+                    .align(Alignment.TopStart)
+                    .offset { IntOffset(drawerOffset.value.roundToInt(), 0) }
+                    .pointerInput(drawerWidthPx) {
+                        detectDragGestures(
+                            onDrag = { change, amount ->
+                                change.consume()
+                                drawerOffset.snapTo((drawerOffset.value + amount.x).coerceIn(-drawerWidthPx, 0f))
+                            },
+                            onDragEnd = { settleDrawer(drawerOffset.value > -drawerWidthPx / 2f) },
+                            onDragCancel = { settleDrawer(drawerOffset.value > -drawerWidthPx / 2f) },
+                        )
+                    },
                 shape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
                 color = Color(0xFF090B10),
                 contentColor = Color(0xFFF4F7FB),
@@ -6421,7 +6461,7 @@ private fun ModernFilesWorkspace(
                         IconButton(onClick = onRefresh, enabled = !loading, modifier = Modifier.size(32.dp)) {
                             Icon(Icons.Default.Refresh, stringResource(R.string.action_refresh), Modifier.size(18.dp))
                         }
-                        IconButton(onClick = { drawerOpen = false }, modifier = Modifier.size(32.dp)) {
+                        IconButton(onClick = { settleDrawer(false) }, modifier = Modifier.size(32.dp)) {
                             Icon(Icons.Default.Close, stringResource(R.string.action_close), Modifier.size(18.dp))
                         }
                     }
@@ -6440,7 +6480,7 @@ private fun ModernFilesWorkspace(
                                     .background(if (opened.path == activeFile?.path) PocketOrange.copy(alpha = 0.18f) else Color.Transparent)
                                     .clickable {
                                         onSelectOpenFile(opened.path)
-                                        drawerOpen = false
+                                        settleDrawer(false)
                                     }
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -6465,7 +6505,7 @@ private fun ModernFilesWorkspace(
                                 Row(
                                     Modifier.fillMaxWidth().clickable {
                                         if (entry.isDirectory) onLoadDirectory(entry.path)
-                                        else { onOpenFile(entry); drawerOpen = false }
+                                        else { onOpenFile(entry); settleDrawer(false) }
                                     }.padding(start = (8 + entry.depth * 12).dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -6487,7 +6527,6 @@ private fun ModernFilesWorkspace(
 }
 }
 
-}
 }
 
 @OptIn(ExperimentalFoundationApi::class)
