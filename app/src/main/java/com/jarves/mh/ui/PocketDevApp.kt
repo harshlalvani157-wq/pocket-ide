@@ -127,6 +127,7 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
@@ -4908,6 +4909,7 @@ private fun WorkspaceScreen(
                     onSaveFile = onSaveFile,
                     onReloadFile = onReloadFile,
                     onDismissConflict = onDismissFileConflict,
+                    drawerTopInset = cameraSafeTop,
                     modernMode = modernFilesMode,
                     onModernModeChange = { modernFilesMode = it },
                     onUseSuggestedProjectRoot = onUseSuggestedProjectRoot,
@@ -5793,6 +5795,7 @@ private fun FileViewerScreen(
     var showUnsavedDialog by remember { mutableStateOf(false) }
     var showFind by remember { mutableStateOf(false) }
     var showEditorPalette by remember { mutableStateOf(false) }
+    var showFileActions by remember { mutableStateOf(false) }
     var editorPalette by rememberSaveable {
         mutableStateOf(
             runCatching {
@@ -5822,6 +5825,12 @@ private fun FileViewerScreen(
 
     fun leaveEditor() {
         if (file.dirty) showUnsavedDialog = true else onCancelEdit()
+    }
+
+    fun copyFileContents() {
+        clipboard.setText(AnnotatedString(file.content.orEmpty()))
+        copied = true
+        scope.launch { delay(2000); copied = false }
     }
 
     BackHandler {
@@ -5893,19 +5902,25 @@ private fun FileViewerScreen(
                 TopAppBar(
                 title = {
                     Column {
-                        Text(fileName, fontWeight = FontWeight.SemiBold)
-                        Text(file.path, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        Text(fileName, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(file.path, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = { if (file.editing) leaveEditor() else onClose() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.close_file))
+                    if (modernMode) {
+                        IconButton(onClick = { onDrawerOpenChange(!drawerOpen) }) {
+                            Icon(Icons.Default.Menu, stringResource(R.string.open_files))
+                        }
+                    } else {
+                        IconButton(onClick = { if (file.editing) leaveEditor() else onClose() }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.close_file))
+                        }
                     }
                 },
                 actions = {
-                    if (modernMode) {
-                            IconButton(onClick = { onDrawerOpenChange(!drawerOpen) }) {
-                            Icon(Icons.Default.MoreVert, stringResource(R.string.open_files))
+                    if (file.content != null) {
+                        IconButton(onClick = { showFind = !showFind }) {
+                            Icon(Icons.Default.Search, stringResource(R.string.find_in_file))
                         }
                     }
                     if (file.editing) {
@@ -5915,9 +5930,36 @@ private fun FileViewerScreen(
                             else Icon(Icons.Default.Save, stringResource(R.string.save_file))
                         }
                     } else if (file.content != null) {
+                        if (file.readOnlyReason == null) {
+                            IconButton(onClick = onBeginEdit, enabled = editingAllowed) {
+                                Icon(Icons.Default.Edit, stringResource(R.string.edit_file))
+                            }
+                        }
                         Box {
-                            IconButton(onClick = { showEditorPalette = true }) {
-                                Icon(Icons.Default.Palette, stringResource(R.string.editor_color_theme))
+                            IconButton(onClick = { showFileActions = true }) {
+                                Icon(Icons.Default.MoreVert, stringResource(R.string.more_options))
+                            }
+                            DropdownMenu(
+                                expanded = showFileActions,
+                                onDismissRequest = { showFileActions = false },
+                            ) {
+                                if (file.readOnlyReason == null) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.super_editor)) },
+                                        leadingIcon = { Icon(Icons.Default.Edit, null) },
+                                        onClick = { showFileActions = false; onBeginEdit() },
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.copy_file_contents)) },
+                                    leadingIcon = { Icon(Icons.Default.ContentCopy, null) },
+                                    onClick = { showFileActions = false; copyFileContents() },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.editor_color_theme)) },
+                                    leadingIcon = { Icon(Icons.Default.Palette, null) },
+                                    onClick = { showFileActions = false; showEditorPalette = true },
+                                )
                             }
                             DropdownMenu(
                                 expanded = showEditorPalette,
@@ -5935,28 +5977,6 @@ private fun FileViewerScreen(
                                         },
                                     )
                                 }
-                            }
-                        }
-                        // Empty files (e.g. just created) can still be edited; there is just nothing to copy.
-                        if (file.content.isNotEmpty()) {
-                            IconButton(onClick = {
-                                clipboard.setText(AnnotatedString(file.content))
-                                copied = true
-                                scope.launch { delay(2000); copied = false }
-                            }) {
-                                Icon(
-                                    if (copied) Icons.Default.Check else Icons.Default.ContentCopy,
-                                    stringResource(R.string.copy_file_contents),
-                                    tint = if (copied) PocketOrange else MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        }
-                        if (file.readOnlyReason == null) {
-                            TextButton(onClick = onBeginEdit, enabled = editingAllowed) {
-                                Text(stringResource(R.string.super_editor))
-                            }
-                            IconButton(onClick = onBeginEdit, enabled = editingAllowed) {
-                                Icon(Icons.Default.Edit, stringResource(R.string.edit_file))
                             }
                         }
                     }
@@ -6225,6 +6245,42 @@ private fun FileViewerScreen(
                     }
                 }
             }
+            if (!file.editing && file.content != null && showFind) {
+                Surface(
+                    modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(8.dp),
+                    color = toolbarBackground,
+                    shape = RoundedCornerShape(10.dp),
+                    tonalElevation = 4.dp,
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedTextField(
+                            value = findQuery,
+                            onValueChange = { findQuery = it },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            label = { Text(stringResource(R.string.find)) },
+                        )
+                        Text(
+                            if (matches.isEmpty()) "0/0" else "${currentMatch + 1}/${matches.size}",
+                            Modifier.padding(horizontal = 8.dp),
+                            fontSize = 12.sp,
+                            color = codeText,
+                        )
+                        IconButton(onClick = {
+                            if (matches.isNotEmpty()) {
+                                val index = if (currentMatch <= 0) matches.lastIndex else currentMatch - 1
+                                editorValue = editorValue.copy(selection = TextRange(matches[index], matches[index] + findQuery.length))
+                            }
+                        }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.previous_match)) }
+                        IconButton(onClick = { showFind = false }) {
+                            Icon(Icons.Default.Close, stringResource(R.string.action_close))
+                        }
+                    }
+                }
+            }
             if (!file.editing && file.readOnlyReason == FileReadOnlyReason.TOO_LARGE) {
                 Surface(
                     modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp),
@@ -6257,6 +6313,7 @@ private fun ModernFilesWorkspace(
     onReloadFile: () -> Unit,
     onDismissConflict: () -> Unit,
     onSwitchToClassic: () -> Unit,
+    drawerTopInset: androidx.compose.ui.unit.Dp,
 ) {
     var drawerOpen by rememberSaveable { mutableStateOf(false) }
     Box(
@@ -6331,11 +6388,20 @@ private fun ModernFilesWorkspace(
         if (drawerOpen) androidx.compose.ui.window.Popup(
             alignment = Alignment.TopStart,
             onDismissRequest = { drawerOpen = false },
+            properties = androidx.compose.ui.window.PopupProperties(
+                focusable = true,
+                dismissOnBackPress = true,
+                dismissOnClickOutside = true,
+            ),
         ) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.42f))) {
             AnimatedVisibility(
                 visible = drawerOpen,
                 enter = slideInHorizontally(initialOffsetX = { -it }) + fadeIn(),
                 exit = slideOutHorizontally(targetOffsetX = { -it }) + fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(top = drawerTopInset),
             ) {
             Surface(
                 Modifier.fillMaxHeight().width(300.dp),
@@ -6418,7 +6484,9 @@ private fun ModernFilesWorkspace(
                 }
             }
         }
-    }
+}
+}
+
 }
 }
 
@@ -6438,6 +6506,7 @@ private fun FilesTab(
     onSelectOpenFile: (String) -> Unit = {},
     onCloseFile: () -> Unit = {},
     onCloseOpenedFile: (String) -> Unit = { onCloseFile() },
+    drawerTopInset: androidx.compose.ui.unit.Dp = 0.dp,
     onBeginEdit: () -> Unit = {},
     onDraftChange: (String) -> Unit = {},
     onCancelEdit: () -> Unit = {},
@@ -6502,6 +6571,7 @@ private fun FilesTab(
             onSelectOpenFile = onSelectOpenFile,
             onCloseFile = onCloseFile,
             onCloseOpenedFile = onCloseOpenedFile,
+            drawerTopInset = drawerTopInset,
             onBeginEdit = onBeginEdit,
             onDraftChange = onDraftChange,
             onCancelEdit = onCancelEdit,
