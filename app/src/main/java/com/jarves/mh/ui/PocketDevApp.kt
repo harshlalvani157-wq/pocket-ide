@@ -6420,6 +6420,7 @@ private fun ModernFilesWorkspace(
         }
     }
 }
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
