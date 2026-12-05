@@ -6419,6 +6419,8 @@ private fun ModernFilesWorkspace(
             }
         }
     }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FilesTab(
