@@ -213,7 +213,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.input.pointer.consume
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.text.TextStyle
@@ -6350,8 +6349,9 @@ private fun ModernFilesWorkspace(
                     },
                     onDrag = { change, amount ->
                         if (trackingEdgeDrag) {
-                            change.consume()
-                            drawerOffset.snapTo((drawerOffset.value + amount.x).coerceIn(-drawerWidthPx, 0f))
+                            drawerScope.launch {
+                                drawerOffset.snapTo((drawerOffset.value + amount.x).coerceIn(-drawerWidthPx, 0f))
+                            }
                         }
                     },
                     onDragEnd = {
@@ -6438,8 +6438,9 @@ private fun ModernFilesWorkspace(
                     .pointerInput(drawerWidthPx) {
                         detectDragGestures(
                             onDrag = { change, amount ->
-                                change.consume()
-                                drawerOffset.snapTo((drawerOffset.value + amount.x).coerceIn(-drawerWidthPx, 0f))
+                                drawerScope.launch {
+                                    drawerOffset.snapTo((drawerOffset.value + amount.x).coerceIn(-drawerWidthPx, 0f))
+                                }
                             },
                             onDragEnd = { settleDrawer(drawerOffset.value > -drawerWidthPx / 2f) },
                             onDragCancel = { settleDrawer(drawerOffset.value > -drawerWidthPx / 2f) },
