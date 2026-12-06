@@ -211,7 +211,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.input.pointer.pointerInput
@@ -229,6 +228,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.core.view.WindowCompat
@@ -6320,8 +6321,6 @@ private fun ModernFilesWorkspace(
     var drawerOpen by rememberSaveable { mutableStateOf(false) }
     val density = LocalDensity.current
     val drawerWidthPx = with(density) { 300.dp.toPx() }
-    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
-    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
     var drawerOffsetPx by remember { mutableFloatStateOf(-drawerWidthPx) }
     var settleTargetPx by remember { mutableStateOf<Float?>(null) }
     val animatedDrawerOffset by animateFloatAsState(
@@ -6330,7 +6329,6 @@ private fun ModernFilesWorkspace(
         label = "modernDrawerOffset",
     )
     val visibleDrawerOffset = if (settleTargetPx == null) drawerOffsetPx else animatedDrawerOffset
-    val drawerHeaderOffset = with(density) { -64.dp.roundToPx() }
 
     fun settleDrawer(open: Boolean) {
         drawerOpen = open
@@ -6427,21 +6425,17 @@ private fun ModernFilesWorkspace(
                 }
             }
         }
-        if (drawerOpen || visibleDrawerOffset > -drawerWidthPx + 0.5f) androidx.compose.ui.window.Popup(
-            alignment = Alignment.TopStart,
+        if (drawerOpen || visibleDrawerOffset > -drawerWidthPx + 0.5f) Dialog(
             onDismissRequest = { settleDrawer(false) },
-            offset = IntOffset(0, drawerHeaderOffset),
-            properties = androidx.compose.ui.window.PopupProperties(
-                focusable = drawerOpen,
+            properties = DialogProperties(
                 dismissOnBackPress = true,
                 dismissOnClickOutside = true,
-                clippingEnabled = false,
+                usePlatformDefaultWidth = false,
             ),
         ) {
             Box(
                 Modifier
-                    .width(screenWidth)
-                    .height(screenHeight)
+                    .fillMaxSize()
                     .background(Color.Black.copy(alpha = 0.42f)),
             ) {
             Surface(
@@ -6449,6 +6443,7 @@ private fun ModernFilesWorkspace(
                     .fillMaxHeight()
                     .width(300.dp)
                     .align(Alignment.TopStart)
+                    .padding(top = drawerTopInset)
                     .offset { IntOffset(visibleDrawerOffset.roundToInt(), 0) }
                     .pointerInput(drawerWidthPx) {
                         detectDragGestures(
