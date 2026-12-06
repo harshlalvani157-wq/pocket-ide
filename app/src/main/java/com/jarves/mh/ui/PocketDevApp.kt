@@ -6297,6 +6297,7 @@ private fun FileViewerScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun ModernFilesWorkspace(
     files: List<WorkspaceEntry>,
@@ -6317,8 +6318,18 @@ private fun ModernFilesWorkspace(
     onDismissConflict: () -> Unit,
     onSwitchToClassic: () -> Unit,
     drawerTopInset: androidx.compose.ui.unit.Dp,
+    fileOpsEnabled: Boolean,
+    onCreateEntry: (parentPath: String, name: String, isDirectory: Boolean) -> Unit,
+    onRenameEntry: (path: String, newName: String) -> Unit,
+    onDeleteEntry: (path: String) -> Unit,
+    onUploadInto: (parentPath: String) -> Unit,
 ) {
     var drawerOpen by rememberSaveable { mutableStateOf(false) }
+    var actionTarget by remember { mutableStateOf<WorkspaceEntry?>(null) }
+    var nameDialog by remember { mutableStateOf<FileNameDialog?>(null) }
+    var deleteTarget by remember { mutableStateOf<WorkspaceEntry?>(null) }
+    var closeAllConfirmation by remember { mutableStateOf(false) }
+    val clipboard = LocalClipboardManager.current
     val density = LocalDensity.current
     val drawerWidthPx = with(density) { 300.dp.toPx() }
     var drawerOffsetPx by remember { mutableFloatStateOf(-drawerWidthPx) }
@@ -6398,7 +6409,7 @@ private fun ModernFilesWorkspace(
             Column(Modifier.fillMaxSize().padding(12.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { settleDrawer(true) }) {
-                        Icon(Icons.Default.MoreVert, stringResource(R.string.open_files))
+                        Icon(Icons.Default.Menu, stringResource(R.string.open_files))
                     }
                     Text(
                         stringResource(R.string.files_modern),
@@ -6443,7 +6454,6 @@ private fun ModernFilesWorkspace(
                     .fillMaxHeight()
                     .width(300.dp)
                     .align(Alignment.TopStart)
-                    .padding(top = drawerTopInset)
                     .offset { IntOffset(visibleDrawerOffset.roundToInt(), 0) }
                     .pointerInput(drawerWidthPx) {
                         detectDragGestures(
@@ -6464,7 +6474,7 @@ private fun ModernFilesWorkspace(
                 contentColor = Color(0xFFF4F7FB),
                 tonalElevation = 6.dp,
             ) {
-                Column(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize().padding(top = drawerTopInset)) {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -6472,6 +6482,27 @@ private fun ModernFilesWorkspace(
                         Icon(Icons.Default.Folder, null, Modifier.size(19.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.project_files), Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        IconButton(
+                            onClick = { onUploadInto("") },
+                            enabled = fileOpsEnabled,
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(Icons.Default.Upload, stringResource(R.string.fm_upload_here), Modifier.size(18.dp))
+                        }
+                        IconButton(
+                            onClick = { nameDialog = FileNameDialog.Create("", isDirectory = false) },
+                            enabled = fileOpsEnabled,
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(Icons.Default.NoteAdd, stringResource(R.string.fm_new_file), Modifier.size(18.dp))
+                        }
+                        IconButton(
+                            onClick = { nameDialog = FileNameDialog.Create("", isDirectory = true) },
+                            enabled = fileOpsEnabled,
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(Icons.Default.CreateNewFolder, stringResource(R.string.fm_new_folder), Modifier.size(18.dp))
+                        }
                         IconButton(onClick = onRefresh, enabled = !loading, modifier = Modifier.size(32.dp)) {
                             Icon(Icons.Default.Refresh, stringResource(R.string.action_refresh), Modifier.size(18.dp))
                         }
@@ -6488,6 +6519,17 @@ private fun ModernFilesWorkspace(
                             fontWeight = FontWeight.Bold,
                             color = PocketOrange,
                         )
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            TextButton(onClick = { onCloseFile() }) {
+                                Text(stringResource(R.string.close_current_file), fontSize = 12.sp)
+                            }
+                            TextButton(onClick = { closeAllConfirmation = true }) {
+                                Text(stringResource(R.string.close_all_files), fontSize = 12.sp)
+                            }
+                        }
                         openFiles.forEach { opened ->
                             Row(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
@@ -6517,10 +6559,13 @@ private fun ModernFilesWorkspace(
                         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 6.dp)) {
                             items(files, key = { it.path }) { entry ->
                                 Row(
-                                    Modifier.fillMaxWidth().clickable {
-                                        if (entry.isDirectory) onLoadDirectory(entry.path)
-                                        else { onOpenFile(entry); settleDrawer(false) }
-                                    }.padding(start = (8 + entry.depth * 12).dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                                    Modifier.fillMaxWidth().combinedClickable(
+                                        onClick = {
+                                            if (entry.isDirectory) onLoadDirectory(entry.path)
+                                            else { onOpenFile(entry); settleDrawer(false) }
+                                        },
+                                        onLongClick = { if (fileOpsEnabled) actionTarget = entry },
+                                    ).padding(start = (8 + entry.depth * 12).dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Icon(
@@ -6538,7 +6583,136 @@ private fun ModernFilesWorkspace(
                 }
             }
         }
+        actionTarget?.let { entry ->
+            ModalBottomSheet(
+                onDismissRequest = { actionTarget = null },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+                    Text(
+                        entry.name,
+                        Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                    )
+                    if (entry.isDirectory) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.fm_rename)) },
+                            leadingIcon = { Icon(Icons.Default.DriveFileRenameOutline, null) },
+                            onClick = { actionTarget = null; nameDialog = FileNameDialog.Rename(entry.path, entry.name) },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.fm_new_folder_in, entry.name)) },
+                            leadingIcon = { Icon(Icons.Default.CreateNewFolder, null) },
+                            onClick = { actionTarget = null; nameDialog = FileNameDialog.Create(entry.path, isDirectory = true) },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.fm_new_file_in, entry.name)) },
+                            leadingIcon = { Icon(Icons.Default.NoteAdd, null) },
+                            onClick = { actionTarget = null; nameDialog = FileNameDialog.Create(entry.path, isDirectory = false) },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.fm_copy_path)) },
+                            leadingIcon = { Icon(Icons.Default.ContentCopy, null) },
+                            onClick = { clipboard.setText(AnnotatedString(entry.path)); actionTarget = null },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.fm_collapse_folder)) },
+                            leadingIcon = { Icon(Icons.Default.KeyboardArrowUp, null) },
+                            onClick = {
+                                actionTarget = null
+                                onLoadDirectory(entry.path.substringBeforeLast('/', ""))
+                            },
+                        )
+                    } else {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.fm_delete), color = MaterialTheme.colorScheme.error) },
+                            leadingIcon = { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                            onClick = { actionTarget = null; deleteTarget = entry },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.fm_rename)) },
+                            leadingIcon = { Icon(Icons.Default.DriveFileRenameOutline, null) },
+                            onClick = { actionTarget = null; nameDialog = FileNameDialog.Rename(entry.path, entry.name) },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.fm_copy_path)) },
+                            leadingIcon = { Icon(Icons.Default.ContentCopy, null) },
+                            onClick = { clipboard.setText(AnnotatedString(entry.path)); actionTarget = null },
+                        )
+                    }
+                    if (entry.isDirectory) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.fm_delete), color = MaterialTheme.colorScheme.error) },
+                            leadingIcon = { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                            onClick = { actionTarget = null; deleteTarget = entry },
+                        )
+                    }
+                }
+            }
+        }
+        nameDialog?.let { dialog ->
+            var name by remember(dialog) {
+                val initial = (dialog as? FileNameDialog.Rename)?.currentName.orEmpty()
+                mutableStateOf(TextFieldValue(initial, TextRange(0, initial.substringBeforeLast('.', initial).length)))
+            }
+            val confirm = {
+                when (dialog) {
+                    is FileNameDialog.Create -> onCreateEntry(dialog.parentPath, name.text, dialog.isDirectory)
+                    is FileNameDialog.Rename -> onRenameEntry(dialog.path, name.text)
+                }
+                nameDialog = null
+            }
+            val titleRes = when (dialog) {
+                is FileNameDialog.Rename -> R.string.fm_rename
+                is FileNameDialog.Create -> if (dialog.isDirectory) R.string.fm_new_folder else R.string.fm_new_file
+            }
+            val confirmRes = if (dialog is FileNameDialog.Rename) R.string.fm_rename else R.string.fm_create
+            AlertDialog(
+                onDismissRequest = { nameDialog = null },
+                title = { Text(stringResource(titleRes)) },
+                text = {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text(stringResource(R.string.fm_name)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                },
+                confirmButton = { TextButton(onClick = confirm, enabled = name.text.isNotBlank()) { Text(stringResource(confirmRes)) } },
+                dismissButton = { TextButton(onClick = { nameDialog = null }) { Text(stringResource(R.string.action_cancel)) } },
+            )
+        }
+        deleteTarget?.let { entry ->
+            AlertDialog(
+                onDismissRequest = { deleteTarget = null },
+                title = { Text(stringResource(R.string.fm_delete_title, entry.name)) },
+                text = { Text(stringResource(if (entry.isDirectory) R.string.fm_delete_folder_desc else R.string.fm_delete_file_desc)) },
+                confirmButton = {
+                    TextButton(onClick = { onDeleteEntry(entry.path); deleteTarget = null }) {
+                        Text(stringResource(R.string.fm_delete), color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text(stringResource(R.string.action_cancel)) } },
+            )
+        }
+        if (closeAllConfirmation) {
+            AlertDialog(
+                onDismissRequest = { closeAllConfirmation = false },
+                title = { Text(stringResource(R.string.close_all_files)) },
+                text = { Text(stringResource(R.string.close_all_files_confirmation)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        openFiles.forEach { onCloseOpenedFile(it.path) }
+                        closeAllConfirmation = false
+                    }) { Text(stringResource(R.string.close_all_files)) }
+                },
+                dismissButton = { TextButton(onClick = { closeAllConfirmation = false }) { Text(stringResource(R.string.action_cancel)) } },
+            )
+        }
 }
+
 }
 
 }
@@ -6632,6 +6806,11 @@ private fun FilesTab(
             onReloadFile = onReloadFile,
             onDismissConflict = onDismissConflict,
             onSwitchToClassic = { onModernModeChange(false) },
+            fileOpsEnabled = fileOpsEnabled,
+            onCreateEntry = onCreateEntry,
+            onRenameEntry = onRenameEntry,
+            onDeleteEntry = onDeleteEntry,
+            onUploadInto = onUploadInto,
         )
         return
     }

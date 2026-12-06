@@ -4,6 +4,10 @@
     <string name="fm_new_file">New file</string>
     <string name="fm_new_folder">New folder</string>
     <string name="fm_upload_here">Upload here</string>
+    <string name="fm_new_file_in">New file in %1$s</string>
+    <string name="fm_new_folder_in">New folder in %1$s</string>
+    <string name="fm_copy_path">Copy path</string>
+    <string name="fm_collapse_folder">Collapse folder</string>
     <string name="fm_rename">Rename</string>
     <string name="fm_delete">Delete</string>
     <string name="fm_share">Share</string>
@@ -22,6 +26,9 @@
     <string name="fm_exists">%1$s already exists</string>
     <string name="fm_failed">Could not complete: %1$s</string>
     <string name="fm_busy">Stop the running task, terminal command, build or export first</string>
+    <string name="close_current_file">Close this file</string>
+    <string name="close_all_files">Close all open files</string>
+    <string name="close_all_files_confirmation">Are you sure you want to close all open files?</string>
     <string name="fm_share_title">Share %1$s</string>
     <string name="fm_too_large">%1$s is larger than 100 MB</string>
     <string name="fm_protected">This item is protected and can\'t be changed</string>
