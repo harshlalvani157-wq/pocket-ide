@@ -34,6 +34,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.StartOffset
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -50,7 +51,6 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -211,6 +211,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.input.pointer.pointerInput
@@ -6319,22 +6320,28 @@ private fun ModernFilesWorkspace(
     var drawerOpen by rememberSaveable { mutableStateOf(false) }
     val density = LocalDensity.current
     val drawerWidthPx = with(density) { 300.dp.toPx() }
-    val drawerOffset = remember { Animatable(-drawerWidthPx) }
+    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+    var drawerOffsetPx by remember { mutableFloatStateOf(-drawerWidthPx) }
+    var settleTargetPx by remember { mutableStateOf<Float?>(null) }
+    val animatedDrawerOffset by animateFloatAsState(
+        targetValue = settleTargetPx ?: drawerOffsetPx,
+        animationSpec = tween(durationMillis = 220),
+        label = "modernDrawerOffset",
+    )
+    val visibleDrawerOffset = if (settleTargetPx == null) drawerOffsetPx else animatedDrawerOffset
     val drawerHeaderOffset = with(density) { -64.dp.roundToPx() }
-    val drawerScope = rememberCoroutineScope()
 
     fun settleDrawer(open: Boolean) {
         drawerOpen = open
-        drawerScope.launch {
-            drawerOffset.animateTo(
-                targetValue = if (open) 0f else -drawerWidthPx,
-                animationSpec = tween(durationMillis = 220),
-            )
-        }
+        settleTargetPx = if (open) 0f else -drawerWidthPx
     }
 
-    LaunchedEffect(drawerWidthPx) {
-        drawerOffset.snapTo(if (drawerOpen) 0f else -drawerWidthPx)
+    LaunchedEffect(settleTargetPx) {
+        val target = settleTargetPx ?: return@LaunchedEffect
+        delay(240)
+        drawerOffsetPx = target
+        settleTargetPx = null
     }
 
     Box(
@@ -6346,20 +6353,22 @@ private fun ModernFilesWorkspace(
                 detectDragGestures(
                     onDragStart = { start ->
                         trackingEdgeDrag = !drawerOpen && start.x <= with(density) { 28.dp.toPx() }
+                        if (trackingEdgeDrag) {
+                            drawerOffsetPx = visibleDrawerOffset
+                            settleTargetPx = null
+                        }
                     },
                     onDrag = { change, amount ->
                         if (trackingEdgeDrag) {
-                            drawerScope.launch {
-                                drawerOffset.snapTo((drawerOffset.value + amount.x).coerceIn(-drawerWidthPx, 0f))
-                            }
+                            drawerOffsetPx = (drawerOffsetPx + amount.x).coerceIn(-drawerWidthPx, 0f)
                         }
                     },
                     onDragEnd = {
-                        if (trackingEdgeDrag) settleDrawer(drawerOffset.value > -drawerWidthPx / 2f)
+                        if (trackingEdgeDrag) settleDrawer(drawerOffsetPx > -drawerWidthPx / 2f)
                         trackingEdgeDrag = false
                     },
                     onDragCancel = {
-                        if (trackingEdgeDrag) settleDrawer(drawerOffset.value > -drawerWidthPx / 2f)
+                        if (trackingEdgeDrag) settleDrawer(drawerOffsetPx > -drawerWidthPx / 2f)
                         trackingEdgeDrag = false
                     },
                 )
@@ -6418,7 +6427,7 @@ private fun ModernFilesWorkspace(
                 }
             }
         }
-        if (drawerOpen || drawerOffset.value > -drawerWidthPx + 0.5f) androidx.compose.ui.window.Popup(
+        if (drawerOpen || visibleDrawerOffset > -drawerWidthPx + 0.5f) androidx.compose.ui.window.Popup(
             alignment = Alignment.TopStart,
             onDismissRequest = { settleDrawer(false) },
             offset = IntOffset(0, drawerHeaderOffset),
@@ -6426,24 +6435,33 @@ private fun ModernFilesWorkspace(
                 focusable = drawerOpen,
                 dismissOnBackPress = true,
                 dismissOnClickOutside = true,
+                clippingEnabled = false,
             ),
         ) {
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.42f))) {
+            Box(
+                Modifier
+                    .width(screenWidth)
+                    .height(screenHeight)
+                    .background(Color.Black.copy(alpha = 0.42f)),
+            ) {
             Surface(
                 Modifier
                     .fillMaxHeight()
                     .width(300.dp)
                     .align(Alignment.TopStart)
-                    .offset { IntOffset(drawerOffset.value.roundToInt(), 0) }
+                    .offset { IntOffset(visibleDrawerOffset.roundToInt(), 0) }
                     .pointerInput(drawerWidthPx) {
                         detectDragGestures(
-                            onDrag = { change, amount ->
-                                drawerScope.launch {
-                                    drawerOffset.snapTo((drawerOffset.value + amount.x).coerceIn(-drawerWidthPx, 0f))
-                                }
+                            onDragStart = {
+                                drawerOffsetPx = visibleDrawerOffset
+                                settleTargetPx = null
+                                drawerOpen = true
                             },
-                            onDragEnd = { settleDrawer(drawerOffset.value > -drawerWidthPx / 2f) },
-                            onDragCancel = { settleDrawer(drawerOffset.value > -drawerWidthPx / 2f) },
+                            onDrag = { change, amount ->
+                                drawerOffsetPx = (drawerOffsetPx + amount.x).coerceIn(-drawerWidthPx, 0f)
+                            },
+                            onDragEnd = { settleDrawer(drawerOffsetPx > -drawerWidthPx / 2f) },
+                            onDragCancel = { settleDrawer(drawerOffsetPx > -drawerWidthPx / 2f) },
                         )
                     },
                 shape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
