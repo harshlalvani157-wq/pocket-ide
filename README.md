@@ -511,3 +511,7 @@ but I want the terminal like the stomach only with the extra keys laying down at
 24) search bar in projects 
 
 25 ) coding agents can make child agents for more taks capability if possible 
+
+26 ) countinue without ai , 
+
+27 )split two file view mode 
