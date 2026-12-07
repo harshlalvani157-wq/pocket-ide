@@ -30,16 +30,6 @@
 
 ---
 
-<p align="center">
-  <a href="https://youtu.be/x5T56timmQw" target="_blank" rel="noopener noreferrer">
-    <img src="https://img.youtube.com/vi/x5T56timmQw/maxresdefault.jpg" alt="Pocket IDE Walkthrough and Live Product Demo" width="920" />
-  </a>
-  <br />
-  <sub>Watch the product walkthrough and demo &nbsp;|&nbsp; <i>Setting up Ubuntu, connecting Claude Code, and building an app on Android</i></sub>
-</p>
-
----
-
 <br />
 
 > [!IMPORTANT]
@@ -48,12 +38,6 @@
 
 <br />
 
-## Download Pocket IDE
-
-<div align="center">
-  <h3>Choose the edition that fits your setup</h3>
-  <p>Both editions contain the complete Pocket IDE app and support secure in-app updates beginning with v1.0.3.</p>
-</div>
 
 <table>
   <tr>
