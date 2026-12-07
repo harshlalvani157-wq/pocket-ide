@@ -17,12 +17,7 @@
 
   <br />
 
-  [**Download Online APK**](https://github.com/techjarves/Mobile-Harness/releases/download/v1.0.6/mobile-harness-online-v1.0.6.apk) &nbsp;•&nbsp;
-  [**Download Offline APK**](https://github.com/techjarves/Mobile-Harness/releases/download/v1.0.6/mobile-harness-offline-v1.0.6.apk) &nbsp;•&nbsp;
-  [**Watch Walkthrough (3 min)**](https://youtu.be/QzAau52Z7yQ) &nbsp;•&nbsp;
-  [**Quickstart Guide**](#quickstart) &nbsp;•&nbsp;
-  [**Architecture**](#architecture) &nbsp;•&nbsp;
-  [**Build from Source**](#developer-guides)
+  
 
 </div>
 
