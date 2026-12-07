@@ -8,6 +8,10 @@
     <string name="fm_new_folder_in">New folder in %1$s</string>
     <string name="fm_copy_path">Copy path</string>
     <string name="fm_collapse_folder">Collapse folder</string>
+    <string name="fm_save_locally">Save locally</string>
+    <string name="fm_save_locally_description">Choose a name, then select the device location in the next screen. Folders are saved as ZIP archives.</string>
+    <string name="fm_choose_save_location">Location: choose a folder in the Android file picker</string>
+    <string name="fm_save">Save</string>
     <string name="fm_rename">Rename</string>
     <string name="fm_delete">Delete</string>
     <string name="fm_share">Share</string>

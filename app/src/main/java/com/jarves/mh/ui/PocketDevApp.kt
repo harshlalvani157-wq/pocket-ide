@@ -446,6 +446,7 @@ fun PocketDevApp(viewModel: MainViewModel = viewModel()) {
             onUploadToWorkspace = viewModel::uploadToWorkspace,
             onShareWorkspaceFile = viewModel::shareWorkspaceFile,
             onSaveWorkspaceFileCopy = viewModel::saveWorkspaceFileCopy,
+            onSaveWorkspaceEntryCopy = viewModel::saveWorkspaceEntryCopy,
             onOpenFile = viewModel::openFile,
             onCloseFile = viewModel::closeFile,
             onCloseOpenedFile = viewModel::closeFile,
@@ -4459,6 +4460,7 @@ private fun WorkspaceScreen(
     onUploadToWorkspace: (String, List<Uri>) -> Unit,
     onShareWorkspaceFile: (String) -> Unit,
     onSaveWorkspaceFileCopy: (String, Uri) -> Unit,
+    onSaveWorkspaceEntryCopy: (String, Boolean, Uri) -> Unit,
     onOpenFile: (WorkspaceEntry) -> Unit,
     onCloseFile: () -> Unit,
     onCloseOpenedFile: (String) -> Unit = { onCloseFile() },
@@ -4583,6 +4585,16 @@ private fun WorkspaceScreen(
             val path = pendingCopyPath
             if (uri != null && path != null) onSaveWorkspaceFileCopy(path, uri)
             pendingCopyPath = null
+        },
+    )
+    var pendingEntryCopy by remember { mutableStateOf<Triple<String, Boolean, String>?>(null) }
+    val saveEntryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("*/*"),
+        onResult = { uri ->
+            pendingEntryCopy?.let { (path, isDirectory, _) ->
+                if (uri != null) onSaveWorkspaceEntryCopy(path, isDirectory, uri)
+            }
+            pendingEntryCopy = null
         },
     )
     var pendingPhotoUri by rememberSaveable { mutableStateOf<String?>(null) }
@@ -4946,6 +4958,10 @@ private fun WorkspaceScreen(
                     onSaveFileCopy = { path ->
                         pendingCopyPath = path
                         saveCopyLauncher.launch(path.substringAfterLast('/'))
+                    },
+                    onSaveEntry = { entry, name ->
+                        pendingEntryCopy = Triple(entry.path, entry.isDirectory, name)
+                        saveEntryLauncher.launch(name)
                     },
                 )
                 WorkspaceTab.TERMINAL -> TerminalScreen(
@@ -6323,12 +6339,15 @@ private fun ModernFilesWorkspace(
     onRenameEntry: (path: String, newName: String) -> Unit,
     onDeleteEntry: (path: String) -> Unit,
     onUploadInto: (parentPath: String) -> Unit,
+    onSaveEntry: (WorkspaceEntry, String) -> Unit,
 ) {
     var drawerOpen by rememberSaveable { mutableStateOf(false) }
     var actionTarget by remember { mutableStateOf<WorkspaceEntry?>(null) }
     var nameDialog by remember { mutableStateOf<FileNameDialog?>(null) }
     var deleteTarget by remember { mutableStateOf<WorkspaceEntry?>(null) }
     var closeAllConfirmation by remember { mutableStateOf(false) }
+    var saveTarget by remember { mutableStateOf<WorkspaceEntry?>(null) }
+    var collapsedDirectories by remember { mutableStateOf(emptySet<String>()) }
     val clipboard = LocalClipboardManager.current
     val density = LocalDensity.current
     val drawerWidthPx = with(density) { 300.dp.toPx() }
@@ -6353,6 +6372,14 @@ private fun ModernFilesWorkspace(
         settleTargetPx = null
     }
 
+    LaunchedEffect(files.map { it.path }) {
+        val directories = files.filter { it.isDirectory }.map { it.path }.toSet()
+        collapsedDirectories = collapsedDirectories.filter { it in directories }.toSet()
+    }
+    val visibleFiles = files.filter { entry ->
+        entry.path.split('/').dropLast(1).none { it in collapsedDirectories }
+    }
+
     Box(
         Modifier
             .fillMaxSize()
@@ -6361,7 +6388,7 @@ private fun ModernFilesWorkspace(
                 var trackingEdgeDrag = false
                 detectDragGestures(
                     onDragStart = { start ->
-                        trackingEdgeDrag = !drawerOpen && start.x <= with(density) { 28.dp.toPx() }
+                        trackingEdgeDrag = !drawerOpen
                         if (trackingEdgeDrag) {
                             drawerOffsetPx = visibleDrawerOffset
                             settleTargetPx = null
@@ -6447,7 +6474,12 @@ private fun ModernFilesWorkspace(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.42f)),
+                    .background(Color.Black.copy(alpha = 0.42f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { settleDrawer(false) },
+                    ),
             ) {
             Surface(
                 Modifier
@@ -6557,12 +6589,21 @@ private fun ModernFilesWorkspace(
                         Text(stringResource(R.string.no_files), Modifier.padding(14.dp), fontSize = 12.sp)
                     } else {
                         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 6.dp)) {
-                            items(files, key = { it.path }) { entry ->
+                            items(visibleFiles, key = { it.path }) { entry ->
                                 Row(
                                     Modifier.fillMaxWidth().combinedClickable(
                                         onClick = {
-                                            if (entry.isDirectory) onLoadDirectory(entry.path)
-                                            else { onOpenFile(entry); settleDrawer(false) }
+                                            if (entry.isDirectory) {
+                                                if (entry.path in collapsedDirectories) {
+                                                    collapsedDirectories = collapsedDirectories - entry.path
+                                                    onLoadDirectory(entry.path)
+                                                } else {
+                                                    collapsedDirectories = collapsedDirectories + entry.path
+                                                }
+                                            } else {
+                                                onOpenFile(entry)
+                                                settleDrawer(false)
+                                            }
                                         },
                                         onLongClick = { if (fileOpsEnabled) actionTarget = entry },
                                     ).padding(start = (8 + entry.depth * 12).dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
@@ -6612,6 +6653,11 @@ private fun ModernFilesWorkspace(
                             onClick = { actionTarget = null; nameDialog = FileNameDialog.Create(entry.path, isDirectory = false) },
                         )
                         DropdownMenuItem(
+                            text = { Text(stringResource(R.string.fm_save_locally)) },
+                            leadingIcon = { Icon(Icons.Default.Download, null) },
+                            onClick = { actionTarget = null; saveTarget = entry },
+                        )
+                        DropdownMenuItem(
                             text = { Text(stringResource(R.string.fm_copy_path)) },
                             leadingIcon = { Icon(Icons.Default.ContentCopy, null) },
                             onClick = { clipboard.setText(AnnotatedString(entry.path)); actionTarget = null },
@@ -6621,10 +6667,15 @@ private fun ModernFilesWorkspace(
                             leadingIcon = { Icon(Icons.Default.KeyboardArrowUp, null) },
                             onClick = {
                                 actionTarget = null
-                                onLoadDirectory(entry.path.substringBeforeLast('/', ""))
+                                collapsedDirectories = collapsedDirectories + entry.path
                             },
                         )
                     } else {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.fm_save_locally)) },
+                            leadingIcon = { Icon(Icons.Default.Download, null) },
+                            onClick = { actionTarget = null; saveTarget = entry },
+                        )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.fm_delete), color = MaterialTheme.colorScheme.error) },
                             leadingIcon = { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error) },
@@ -6682,6 +6733,41 @@ private fun ModernFilesWorkspace(
                 },
                 confirmButton = { TextButton(onClick = confirm, enabled = name.text.isNotBlank()) { Text(stringResource(confirmRes)) } },
                 dismissButton = { TextButton(onClick = { nameDialog = null }) { Text(stringResource(R.string.action_cancel)) } },
+            )
+        }
+        saveTarget?.let { entry ->
+            var saveName by remember(entry) {
+                mutableStateOf(TextFieldValue(if (entry.isDirectory) "${entry.name}.zip" else entry.name))
+            }
+            AlertDialog(
+                onDismissRequest = { saveTarget = null },
+                title = { Text(stringResource(R.string.fm_save_locally)) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.fm_save_locally_description))
+                        OutlinedTextField(
+                            value = saveName,
+                            onValueChange = { saveName = it },
+                            label = { Text(stringResource(R.string.fm_name)) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(
+                            stringResource(R.string.fm_choose_save_location),
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        onSaveEntry(entry, saveName.text.trim())
+                        saveTarget = null
+                    }, enabled = saveName.text.trim().isNotBlank()) {
+                        Text(stringResource(R.string.fm_save))
+                    }
+                },
+                dismissButton = { TextButton(onClick = { saveTarget = null }) { Text(stringResource(R.string.action_cancel)) } },
             )
         }
         deleteTarget?.let { entry ->
@@ -6757,6 +6843,7 @@ private fun FilesTab(
     onUploadInto: (parentPath: String) -> Unit = {},
     onShareFile: (path: String) -> Unit = {},
     onSaveFileCopy: (path: String) -> Unit = {},
+    onSaveEntry: (WorkspaceEntry, String) -> Unit = { _, _ -> },
 ) {
     var expandedDirectories by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var nameDialog by remember { mutableStateOf<FileNameDialog?>(null) }
@@ -6811,6 +6898,7 @@ private fun FilesTab(
             onRenameEntry = onRenameEntry,
             onDeleteEntry = onDeleteEntry,
             onUploadInto = onUploadInto,
+            onSaveEntry = onSaveEntry,
         )
         return
     }

@@ -4610,6 +4610,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
+    private fun safeWorkspaceEntry(project: Project, relativePath: String): File? {
+        if (relativePath.isBlank() || isClaudeRuntimeMetadata(relativePath)) return null
+        val root = projectWorkspaceRoot(project).canonicalFile
+        var cursor = root
+        for (segment in relativePath.replace('\\', '/').split('/')) {
+            if (segment.isBlank() || segment == "." || segment == "..") return null
+            cursor = File(cursor, segment)
+            if (Files.isSymbolicLink(cursor.toPath())) return null
+        }
+        val canonical = runCatching { cursor.canonicalFile }.getOrNull() ?: return null
+        return canonical.takeIf { it.toPath().startsWith(root.toPath()) && it.exists() }
+    }
+
     // ---- Manual file management (Files tab) ----
 
     /** Resolves a workspace path (file or folder) inside the project root, rejecting symlinks and traversal. */
@@ -4817,6 +4830,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         file.inputStream().buffered().use { it.copyTo(output) }
                     } ?: error(str(R.string.fm_protected))
                     file.name
+                }
+            }
+            _state.update {
+                it.copy(
+                    toastMessage = result.fold(
+                        onSuccess = { name -> str(R.string.fm_saved_copy, name) },
+                        onFailure = { error -> str(R.string.fm_failed, error.message ?: str(R.string.vm_unknown_error)) },
+                    ),
+                )
+            }
+        }
+    }
+
+    fun saveWorkspaceEntryCopy(path: String, isDirectory: Boolean, destination: Uri) {
+        val project = _state.value.activeProject ?: return
+        val resolver = getApplication<Application>().contentResolver
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val entry = safeWorkspaceEntry(project, path) ?: error(str(R.string.fm_protected))
+                    resolver.openOutputStream(destination, "wt")?.buffered()?.use { output ->
+                        if (isDirectory) {
+                            ZipOutputStream(output).use { zip ->
+                                val base = entry.parentFile
+                                entry.walkTopDown().forEach { file ->
+                                    val relative = file.relativeTo(base).invariantSeparatorsPath
+                                    val entryName = relative + if (file.isDirectory) "/" else ""
+                                    zip.putNextEntry(ZipEntry(entryName).apply { time = file.lastModified() })
+                                    if (file.isFile) file.inputStream().buffered().use { it.copyTo(zip) }
+                                    zip.closeEntry()
+                                }
+                            }
+                        } else {
+                            entry.inputStream().buffered().use { it.copyTo(output) }
+                        }
+                    } ?: error(str(R.string.fm_protected))
+                    entry.name
                 }
             }
             _state.update {
