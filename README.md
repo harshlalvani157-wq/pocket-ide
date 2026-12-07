@@ -476,3 +476,5 @@ but I want the terminal like the stomach only with the extra keys laying down at
 28 ) add a feture where we user build app he / she can name version and save that version and user has one more feature like history of the build so in that history user can save the app name and version in app if want user can also save to locally in first it will store in the app data internal if user want he she can stire it in external whereever he she want and then user can choose that still he she want to keep that alredy saved app in the internal storage of app or delete it so user acn have more control to storage 
 
 29 ) inn landscape modes app's ui ux which is not usefukl uses too space so you know what to do for that  and also improve ui ux means re disgn it 
+
+30 ) when ai is working or build ir running drawer card isn't getting open etc 
