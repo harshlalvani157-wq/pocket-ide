@@ -33,12 +33,6 @@
 
 <br />
 
-    
-        <img src="https://img.shields.io/badge/Download-Offline_APK-5B8DEF?style=for-the-badge&logo=android&logoColor=white" alt="Download Offline APK" />
-      </a>
-    </td>
-  </tr>
-</table>
 
 <p align="center">
   <strong>ARM64 Android 9+</strong><br />
