@@ -2,16 +2,10 @@
 
 ## Completed
 
-The modern file drawer now opens an unloaded folder on its first tap, collapses a loaded folder on the next tap, and displays structural guide lines. The Android dashboard now presents History, Build, and Health in that order. Build actions prompt for optional version/name metadata, auto-number omitted versions, retain successful APK copies internally, preserve logs and metadata in history, support build-again, and allow deletion of retained internal copies. The feature and duplicate-resource fix were pushed to `origin/main`.
+The Android dashboard uses History, Build, and Health order. Build actions prompt for optional version/name metadata, auto-number omitted versions, retain successful APK copies internally, preserve logs and metadata in history, support build-again, and allow deleting retained internal copies. The feature and prior APK build fixes were pushed to `origin/main`.
 
-## Latest build-failure action
+The folder regression was diagnosed and fixed: asynchronous child-count metadata is no longer treated as loaded directory content. The modern tree now tracks actual load requests, reloads collapsed folders, and clears stale markers on refresh. This preserves folder creation and visibility behavior.
 
-GitHub Actions reported a Kotlin compiler error because `MaterialTheme.colorScheme.outlineVariant` was called inside the `Canvas` drawing callback used for tree guides. The color lookup has been moved into the surrounding composable scope without removing the guide-line behavior. This fix is pending commit/push and should trigger the next APK action.
+## Validation and next action
 
-## Validation
-
-The sandbox still has no Android SDK, so local Gradle compilation cannot run. GitHub Actions remains the authoritative APK build environment.
-
-## Remaining follow-up
-
-Inspect the next GitHub Actions run. Then review on-device guide-line appearance, empty-folder taps, dialog keyboard/insets behavior, history export/delete behavior, and whether optional version metadata should also modify compiled Gradle manifest versions for arbitrary imported projects.
+The sandbox still has no Android SDK, so local Gradle compilation cannot run. The correction is pending commit/push and should trigger a new GitHub Actions APK action. After that run, inspect the result and verify folder creation/opening on-device.

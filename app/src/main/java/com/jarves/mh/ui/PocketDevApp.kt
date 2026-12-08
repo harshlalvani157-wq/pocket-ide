@@ -6401,6 +6401,7 @@ private fun ModernFilesWorkspace(
     var closeAllConfirmation by remember { mutableStateOf(false) }
     var saveTarget by remember { mutableStateOf<WorkspaceEntry?>(null) }
     var collapsedDirectories by remember { mutableStateOf(emptySet<String>()) }
+    var loadedDirectories by remember { mutableStateOf(emptySet<String>()) }
     val clipboard = LocalClipboardManager.current
     val density = LocalDensity.current
     val drawerWidthPx = with(density) { 300.dp.toPx() }
@@ -6428,6 +6429,7 @@ private fun ModernFilesWorkspace(
     LaunchedEffect(files.map { it.path }) {
         val directories = files.filter { it.isDirectory }.map { it.path }.toSet()
         collapsedDirectories = collapsedDirectories.filter { it in directories }.toSet()
+        loadedDirectories = loadedDirectories.filter { it in directories }
     }
     val visibleFiles = files.filter { entry ->
         entry.path.split('/').dropLast(1).none { it in collapsedDirectories }
@@ -6588,7 +6590,15 @@ private fun ModernFilesWorkspace(
                         ) {
                             Icon(Icons.Default.CreateNewFolder, stringResource(R.string.fm_new_folder), Modifier.size(18.dp))
                         }
-                        IconButton(onClick = onRefresh, enabled = !loading, modifier = Modifier.size(32.dp)) {
+                        IconButton(
+                            onClick = {
+                                loadedDirectories = emptySet()
+                                collapsedDirectories = emptySet()
+                                onRefresh()
+                            },
+                            enabled = !loading,
+                            modifier = Modifier.size(32.dp),
+                        ) {
                             Icon(Icons.Default.Refresh, stringResource(R.string.action_refresh), Modifier.size(18.dp))
                         }
                         IconButton(onClick = { settleDrawer(false) }, modifier = Modifier.size(32.dp)) {
@@ -6647,12 +6657,17 @@ private fun ModernFilesWorkspace(
                                     Modifier.fillMaxWidth().combinedClickable(
                                         onClick = {
                                             if (entry.isDirectory) {
-                                                val hasLoadedChildren = entry.childCount != null || files.any { it.path.startsWith("${entry.path}/") }
+                                                // childCount is populated asynchronously and does not mean the
+                                                // directory's rows have been loaded into this tree yet.
+                                                val hasLoadedChildren = entry.path in loadedDirectories ||
+                                                    files.any { it.path.startsWith("${entry.path}/") }
                                                 if (entry.path in collapsedDirectories) {
                                                     collapsedDirectories = collapsedDirectories - entry.path
-                                                    if (!hasLoadedChildren) onLoadDirectory(entry.path)
+                                                    loadedDirectories = loadedDirectories + entry.path
+                                                    onLoadDirectory(entry.path)
                                                 } else if (!hasLoadedChildren) {
                                                     // The first tap loads children and leaves the folder open.
+                                                    loadedDirectories = loadedDirectories + entry.path
                                                     onLoadDirectory(entry.path)
                                                 } else {
                                                     collapsedDirectories = collapsedDirectories + entry.path
