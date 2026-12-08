@@ -74,6 +74,8 @@ import com.jarves.mh.runtime.supportsArm64Runtime
 import com.jarves.mh.runtime.AndroidAppInstaller
 import com.jarves.mh.runtime.AndroidBuildPhase
 import com.jarves.mh.runtime.AndroidBuildRecord
+import com.jarves.mh.runtime.AndroidBuildMetadata
+import com.jarves.mh.runtime.AndroidBuildHistoryEntry
 import com.jarves.mh.runtime.AndroidAction
 import com.jarves.mh.runtime.AndroidApkInfo
 import com.jarves.mh.runtime.AndroidBuildIssue
@@ -408,6 +410,7 @@ data class AppUiState(
     val androidBuildApkPath: String? = null,
     val androidBuildApkSizeBytes: Long? = null,
     val androidBuildRecentDurationsMillis: List<Long> = emptyList(),
+    val androidBuildHistory: List<AndroidBuildHistoryEntry> = emptyList(),
     val androidApkInfo: AndroidApkInfo? = null,
     val androidHealthChecks: List<AndroidHealthCheck> = emptyList(),
     val androidHealthRunning: Boolean = false,
@@ -469,6 +472,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var pendingAndroidInstallId: String? = null
     private var pendingAndroidInstallLaunch = false
     private var androidLaunchAtMillis: Long? = null
+    private var pendingAndroidBuildMetadata: AndroidBuildMetadata? = null
     @Volatile private var setupCompletionHandled: Boolean = false
     @Volatile private var githubAuthProcess: Process? = null
     private var githubAuthJob: kotlinx.coroutines.Job? = null
@@ -1404,7 +1408,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         performAndroidAction(AndroidAction.BUILD_AND_RUN)
     }
 
-    fun performAndroidAction(action: AndroidAction) {
+    fun performAndroidAction(action: AndroidAction, metadata: AndroidBuildMetadata? = null) {
+        if (metadata != null) pendingAndroidBuildMetadata = metadata
         when (action) {
             AndroidAction.BUILD -> {
                 if (!completeFromReusableApk(action, launch = false)) startAndroidGradleTask("assembleDebug", action)
@@ -1453,6 +1458,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         saveAndroidBuildRecord(project.id)
+        retainAndroidBuild(project, apk, selectedAndroidBuildMetadata(project.id), current.androidBuildLog)
         refreshAndroidApkInfo()
         return true
     }
@@ -1677,6 +1683,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                     saveAndroidBuildRecord(project.id)
+                    apk?.let { retainAndroidBuild(project, it, selectedAndroidBuildMetadata(project.id), _state.value.androidBuildLog) }
                     refreshAndroidApkInfo()
                 }
                 finishAndroidBuildForegroundService(project, message, failed = false)
@@ -1774,6 +1781,71 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun androidBuildRecordFile(projectId: String): File =
         File(getApplication<Application>().filesDir, "android-builds/$projectId.json")
+
+    private fun androidBuildHistoryFile(projectId: String): File =
+        File(getApplication<Application>().filesDir, "android-builds/$projectId-history.json")
+
+    private fun selectedAndroidBuildMetadata(projectId: String): AndroidBuildMetadata {
+        pendingAndroidBuildMetadata?.let { return it }
+        val next = loadAndroidBuildHistory(projectId).maxOfOrNull { it.versionCode }?.plus(1) ?: 1
+        return AndroidBuildMetadata(versionCode = next)
+    }
+
+    private fun retainAndroidBuild(
+        project: Project,
+        apk: File,
+        metadata: AndroidBuildMetadata,
+        log: String,
+    ) {
+        if (!apk.isFile) return
+        val id = UUID.randomUUID().toString()
+        val retained = File(getApplication<Application>().filesDir, "android-builds/${project.id}/history/$id-${apk.name}")
+        runCatching {
+            retained.parentFile?.mkdirs()
+            apk.copyTo(retained, overwrite = true)
+            val entry = AndroidBuildHistoryEntry(
+                id = id, versionCode = metadata.versionCode, versionName = metadata.versionName,
+                buildName = metadata.buildName, builtAtMillis = System.currentTimeMillis(),
+                apkPath = retained.absolutePath, apkFileName = retained.name, apkSizeBytes = retained.length(),
+                log = log.takeLast(MAX_ANDROID_BUILD_LOG),
+            )
+            val history = (loadAndroidBuildHistory(project.id) + entry).takeLast(30)
+            androidBuildHistoryFile(project.id).apply {
+                parentFile?.mkdirs()
+                writeText(JSONArray(history.map { item -> JSONObject().apply {
+                    put("id", item.id); put("versionCode", item.versionCode); put("versionName", item.versionName)
+                    put("buildName", item.buildName); put("builtAtMillis", item.builtAtMillis); put("apkPath", item.apkPath)
+                    put("apkFileName", item.apkFileName); put("apkSizeBytes", item.apkSizeBytes); put("packageName", item.packageName)
+                    put("log", item.log)
+                } }).toString())
+            }
+            _state.update { it.copy(androidBuildHistory = history) }
+            pendingAndroidBuildMetadata = null
+        }
+    }
+
+    private fun loadAndroidBuildHistory(projectId: String): List<AndroidBuildHistoryEntry> = runCatching {
+        val array = JSONArray(androidBuildHistoryFile(projectId).takeIf(File::isFile)?.readText() ?: return emptyList())
+        (0 until array.length()).mapNotNull { index -> array.optJSONObject(index)?.let { item ->
+            AndroidBuildHistoryEntry(
+                id = item.optString("id"), versionCode = item.optInt("versionCode", 1),
+                versionName = item.optString("versionName").takeIf(String::isNotBlank),
+                buildName = item.optString("buildName").takeIf(String::isNotBlank),
+                builtAtMillis = item.optLong("builtAtMillis"), apkPath = item.optString("apkPath"),
+                apkFileName = item.optString("apkFileName"), apkSizeBytes = item.optLong("apkSizeBytes"),
+                packageName = item.optString("packageName").takeIf(String::isNotBlank), log = item.optString("log"),
+            )
+        } }.filter { it.id.isNotBlank() }
+    }.getOrDefault(emptyList())
+
+    fun deleteAndroidBuildHistoryEntry(id: String) {
+        val project = _state.value.activeProject ?: return
+        val remaining = _state.value.androidBuildHistory.filterNot { entry ->
+            if (entry.id != id) false else { runCatching { File(entry.apkPath).delete() }; true }
+        }
+        _state.update { it.copy(androidBuildHistory = remaining) }
+        runCatching { androidBuildHistoryFile(project.id).writeText(JSONArray(remaining.map { item -> JSONObject().put("id", item.id).put("versionCode", item.versionCode).put("versionName", item.versionName).put("buildName", item.buildName).put("builtAtMillis", item.builtAtMillis).put("apkPath", item.apkPath).put("apkFileName", item.apkFileName).put("apkSizeBytes", item.apkSizeBytes).put("packageName", item.packageName).put("log", item.log) }).toString()) }
+    }
 
     private fun saveAndroidBuildRecord(projectId: String) {
         val state = _state.value
@@ -3183,6 +3255,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val saved = preferences.loadMessages(project.id, activeChat.id)
         val msgs = saved.ifEmpty { listOf(ChatMessage(fromUser = false, text = "Hi! Tell me what you want to build or change.")) }
         val androidBuild = loadAndroidBuildRecord(project.id)
+        val androidHistory = loadAndroidBuildHistory(project.id)
         val projectCodeServer = codeServerManager.runningServer(project.id)
         val savedOpenFiles = preferences.loadOpenFileSession(project.id)
         restoredFileSessions = savedOpenFiles.second.associateBy { it.path }
@@ -3240,6 +3313,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 androidBuildApkPath = androidBuild.apkPath,
                 androidBuildApkSizeBytes = androidBuild.apkSizeBytes,
                 androidBuildRecentDurationsMillis = androidBuild.recentDurationsMillis,
+                androidBuildHistory = androidHistory,
             )
         }
         restoredOpenedFiles.forEach { file -> loadOpenedFile(project, file.path) }

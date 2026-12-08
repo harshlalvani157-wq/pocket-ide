@@ -81,6 +81,25 @@ data class AndroidBuildRecord(
     val recentDurationsMillis: List<Long> = emptyList(),
 )
 
+data class AndroidBuildMetadata(
+    val versionCode: Int,
+    val versionName: String? = null,
+    val buildName: String? = null,
+)
+
+data class AndroidBuildHistoryEntry(
+    val id: String,
+    val versionCode: Int,
+    val versionName: String? = null,
+    val buildName: String? = null,
+    val builtAtMillis: Long,
+    val apkPath: String,
+    val apkFileName: String,
+    val apkSizeBytes: Long,
+    val packageName: String? = null,
+    val log: String = "",
+)
+
 internal fun androidGradleCommand(root: File, task: String): String {
     val launcher = File(root, "gradlew").takeIf(File::isFile)?.let { "bash ./gradlew" } ?: "gradle"
     return "$launcher -Dorg.gradle.jvmargs= --no-daemon --max-workers=2 " +

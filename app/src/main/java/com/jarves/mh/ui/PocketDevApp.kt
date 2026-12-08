@@ -42,6 +42,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -264,6 +265,8 @@ import com.jarves.mh.runtime.supportsArm64Runtime
 import com.jarves.mh.runtime.AntigravityAuthStatus
 import com.jarves.mh.runtime.AndroidAction
 import com.jarves.mh.runtime.AndroidBuildIssue
+import com.jarves.mh.runtime.AndroidBuildMetadata
+import com.jarves.mh.runtime.AndroidBuildHistoryEntry
 import com.jarves.mh.runtime.AndroidBuildStage
 import com.jarves.mh.runtime.AndroidHealthCheck
 import com.jarves.mh.runtime.AndroidHealthFix
@@ -479,6 +482,8 @@ fun PocketDevApp(viewModel: MainViewModel = viewModel()) {
             onOpenAttachment = viewModel::openChatAttachment,
             onBuildAndRunAndroid = viewModel::buildAndRunAndroidApp,
             onAndroidAction = viewModel::performAndroidAction,
+            onAndroidBuild = viewModel::performAndroidAction,
+            onDeleteAndroidHistory = viewModel::deleteAndroidBuildHistoryEntry,
             onRefreshAndroidDashboard = viewModel::refreshAndroidDashboard,
             onShareAndroidApk = viewModel::shareAndroidApk,
             onSaveAndroidApk = viewModel::saveAndroidApk,
@@ -4493,6 +4498,8 @@ private fun WorkspaceScreen(
     onOpenAttachment: (ChatAttachment) -> Unit,
     onBuildAndRunAndroid: () -> Unit,
     onAndroidAction: (AndroidAction) -> Unit,
+    onAndroidBuild: (AndroidAction, AndroidBuildMetadata) -> Unit,
+    onDeleteAndroidHistory: (String) -> Unit,
     onRefreshAndroidDashboard: () -> Unit,
     onShareAndroidApk: () -> Unit,
     onSaveAndroidApk: (Uri) -> Unit,
@@ -4690,6 +4697,8 @@ private fun WorkspaceScreen(
             state = state,
             onClose = { onStopAndroidLogcat(); showAndroidBuild = false },
             onAction = requestAndroidAction,
+            onBuildWithMetadata = { action, metadata -> onAndroidBuild(action, metadata) },
+            onDeleteAndroidHistory = onDeleteAndroidHistory,
             onCancelBuild = onCancelAndroidBuild,
             onRefresh = onRefreshAndroidDashboard,
             onInstallTools = onInstallAndroidTools,
@@ -5140,7 +5149,7 @@ private fun ChatSwitcherDialog(
     )
 }
 
-private enum class AndroidDashboardSection { OVERVIEW, BUILD, LOGCAT, HEALTH }
+private enum class AndroidDashboardSection { HISTORY, OVERVIEW, BUILD, LOGCAT, HEALTH }
 
 @Composable
 private fun androidStageLabel(stage: AndroidBuildStage): String = stringResource(
@@ -5167,6 +5176,8 @@ private fun AndroidDashboardScreen(
     state: AppUiState,
     onClose: () -> Unit,
     onAction: (AndroidAction) -> Unit,
+    onBuildWithMetadata: (AndroidAction, AndroidBuildMetadata) -> Unit,
+    onDeleteAndroidHistory: (String) -> Unit,
     onCancelBuild: () -> Unit,
     onRefresh: () -> Unit,
     onInstallTools: () -> Unit,
@@ -5187,9 +5198,12 @@ private fun AndroidDashboardScreen(
 ) {
     BackHandler(onBack = onClose)
     val clipboard = LocalClipboardManager.current
-    var section by rememberSaveable { mutableStateOf(AndroidDashboardSection.OVERVIEW) }
+    var section by rememberSaveable { mutableStateOf(AndroidDashboardSection.BUILD) }
     var showBuildMenu by remember { mutableStateOf(false) }
     var showRawLog by rememberSaveable { mutableStateOf(false) }
+    var buildDialogAction by remember { mutableStateOf<AndroidAction?>(null) }
+    var buildVersion by rememberSaveable { mutableStateOf("") }
+    var buildName by rememberSaveable { mutableStateOf("") }
     val liveElapsedSeconds = state.androidBuildStartedAtMillis?.let { rememberLiveElapsedSeconds(it) }
     LaunchedEffect(Unit) { onRefresh() }
     LaunchedEffect(section) { onStopLogcat() }
@@ -5213,7 +5227,7 @@ private fun AndroidDashboardScreen(
                                 text = { Text(stringResource(R.string.force_rebuild)) },
                                 leadingIcon = { Icon(Icons.Default.Build, null) },
                                 enabled = !state.androidBuildRunning,
-                                onClick = { showBuildMenu = false; onAction(AndroidAction.FORCE_BUILD) },
+                                onClick = { showBuildMenu = false; buildDialogAction = AndroidAction.FORCE_BUILD },
                             )
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.clean_project)) },
@@ -5267,20 +5281,23 @@ private fun AndroidDashboardScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            TabRow(selectedTabIndex = if (section == AndroidDashboardSection.HEALTH) 1 else 0) {
-                Tab(
-                    selected = section != AndroidDashboardSection.HEALTH,
-                    onClick = { section = AndroidDashboardSection.OVERVIEW },
-                    text = { Text(stringResource(R.string.android_build_tab)) },
-                )
-                Tab(
-                    selected = section == AndroidDashboardSection.HEALTH,
-                    onClick = { section = AndroidDashboardSection.HEALTH },
-                    text = { Text(stringResource(R.string.android_health_tab)) },
-                )
+            val selectedTab = when (section) {
+                AndroidDashboardSection.HISTORY -> 0
+                AndroidDashboardSection.HEALTH -> 2
+                else -> 1
+            }
+            TabRow(selectedTabIndex = selectedTab) {
+                Tab(selected = section == AndroidDashboardSection.HISTORY, onClick = { section = AndroidDashboardSection.HISTORY }, text = { Text(stringResource(R.string.android_history_tab)) })
+                Tab(selected = section == AndroidDashboardSection.BUILD, onClick = { section = AndroidDashboardSection.BUILD }, text = { Text(stringResource(R.string.android_build_tab)) })
+                Tab(selected = section == AndroidDashboardSection.HEALTH, onClick = { section = AndroidDashboardSection.HEALTH }, text = { Text(stringResource(R.string.android_health_tab)) })
             }
 
             when (section) {
+                AndroidDashboardSection.HISTORY -> AndroidBuildHistoryPanel(
+                    state = state,
+                    onBuildAgain = { buildDialogAction = AndroidAction.BUILD },
+                    onDelete = { entry -> onDeleteAndroidHistory(entry.id) },
+                )
                 AndroidDashboardSection.OVERVIEW -> ProfessionalAndroidOverview(
                     state = state,
                     liveElapsedSeconds = liveElapsedSeconds,
@@ -5347,7 +5364,7 @@ private fun AndroidDashboardScreen(
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedButton(
-                                        onClick = { onAction(AndroidAction.BUILD) },
+                                        onClick = { buildDialogAction = AndroidAction.BUILD },
                                         enabled = !state.androidBuildRunning && DevStack.ANDROID in state.installedDevStacks,
                                         modifier = Modifier.weight(1f),
                                     ) { Icon(Icons.Default.Build, null); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.build)) }
@@ -5362,7 +5379,7 @@ private fun AndroidDashboardScreen(
                                         modifier = Modifier.weight(1f),
                                     ) { Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.run)) }
                                     Button(
-                                        onClick = { onAction(AndroidAction.BUILD_AND_RUN) },
+                                        onClick = { buildDialogAction = AndroidAction.BUILD_AND_RUN },
                                         enabled = !state.androidBuildRunning && DevStack.ANDROID in state.installedDevStacks,
                                         modifier = Modifier.weight(1f),
                                     ) { Icon(Icons.Default.Launch, null); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.build_and_run)) }
@@ -5523,6 +5540,42 @@ private fun AndroidDashboardScreen(
                     }
                 }
             }
+        }
+    }
+    if (buildDialogAction != null) {
+        AlertDialog(
+            onDismissRequest = { buildDialogAction = null },
+            title = { Text(stringResource(R.string.android_build_details_title)) },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(value = buildVersion, onValueChange = { buildVersion = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.android_version_number)) }, singleLine = true)
+                OutlinedTextField(value = buildName, onValueChange = { buildName = it }, label = { Text(stringResource(R.string.android_build_name_optional)) }, singleLine = true)
+                Text(stringResource(R.string.android_build_version_help), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } },
+            confirmButton = { Button(onClick = {
+                val code = buildVersion.toIntOrNull()?.takeIf { it > 0 } ?: (state.androidBuildHistory.maxOfOrNull { it.versionCode }?.plus(1) ?: 1)
+                val action = buildDialogAction ?: AndroidAction.BUILD
+                onBuildWithMetadata(action, AndroidBuildMetadata(code, buildName = buildName.trim().takeIf(String::isNotBlank)))
+                buildDialogAction = null
+                buildVersion = ""
+                buildName = ""
+            }) { Text(stringResource(R.string.build)) } },
+            dismissButton = { TextButton(onClick = { buildDialogAction = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+}
+
+@Composable
+private fun AndroidBuildHistoryPanel(state: AppUiState, onBuildAgain: () -> Unit, onDelete: (AndroidBuildHistoryEntry) -> Unit) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { Button(onClick = onBuildAgain, modifier = Modifier.fillMaxWidth(), enabled = !state.androidBuildRunning) { Text(stringResource(R.string.android_build_again)) } }
+        if (state.androidBuildHistory.isEmpty()) item { Text(stringResource(R.string.android_history_empty), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        items(state.androidBuildHistory.reversed(), key = { it.id }) { entry ->
+            Card { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(entry.buildName ?: stringResource(R.string.android_build_unnamed), fontWeight = FontWeight.SemiBold)
+                Text("v${entry.versionCode}${entry.versionName?.let { " · $it" } ?: ""}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${entry.apkFileName} · ${formatFileSize(entry.apkSizeBytes)}", fontSize = 12.sp)
+                Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) { TextButton(onClick = onBuildAgain) { Text(stringResource(R.string.android_build_again)) }; TextButton(onClick = { onDelete(entry) }) { Text(stringResource(R.string.android_delete_build)) } }
+            } }
         }
     }
 }
@@ -6594,8 +6647,12 @@ private fun ModernFilesWorkspace(
                                     Modifier.fillMaxWidth().combinedClickable(
                                         onClick = {
                                             if (entry.isDirectory) {
+                                                val hasLoadedChildren = entry.childCount != null || files.any { it.path.startsWith("${entry.path}/") }
                                                 if (entry.path in collapsedDirectories) {
                                                     collapsedDirectories = collapsedDirectories - entry.path
+                                                    if (!hasLoadedChildren) onLoadDirectory(entry.path)
+                                                } else if (!hasLoadedChildren) {
+                                                    // The first tap loads children and leaves the folder open.
                                                     onLoadDirectory(entry.path)
                                                 } else {
                                                     collapsedDirectories = collapsedDirectories + entry.path
@@ -6606,9 +6663,18 @@ private fun ModernFilesWorkspace(
                                             }
                                         },
                                         onLongClick = { if (fileOpsEnabled) actionTarget = entry },
-                                    ).padding(start = (8 + entry.depth * 12).dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                                    ).padding(start = 8.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
+                                    repeat(entry.depth) { level ->
+                                        Canvas(Modifier.size(width = 12.dp, height = 28.dp)) {
+                                            val guideColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)
+                                            drawLine(guideColor, androidx.compose.ui.geometry.Offset(size.width / 2f, 0f), androidx.compose.ui.geometry.Offset(size.width / 2f, size.height))
+                                            if (level == entry.depth - 1) {
+                                                drawLine(guideColor, androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f), androidx.compose.ui.geometry.Offset(size.width, size.height / 2f))
+                                            }
+                                        }
+                                    }
                                     Icon(
                                         if (entry.isDirectory) Icons.Default.Folder else Icons.Default.Description,
                                         null,
