@@ -6666,9 +6666,9 @@ private fun ModernFilesWorkspace(
                                     ).padding(start = 8.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
+                                    val guideColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)
                                     repeat(entry.depth) { level ->
                                         Canvas(Modifier.size(width = 12.dp, height = 28.dp)) {
-                                            val guideColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)
                                             drawLine(guideColor, androidx.compose.ui.geometry.Offset(size.width / 2f, 0f), androidx.compose.ui.geometry.Offset(size.width / 2f, size.height))
                                             if (level == entry.depth - 1) {
                                                 drawLine(guideColor, androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f), androidx.compose.ui.geometry.Offset(size.width, size.height / 2f))

@@ -11,6 +11,7 @@
 - Use a separate `ai/manus_1/` memory namespace.
 - Fix first-tap expansion by treating `WorkspaceEntry.childCount` or loaded descendants as the loaded/open signal.
 - Draw tree guides with small Compose `Canvas` segments inside each depth slot.
+- Resolve all `@Composable` values, including `MaterialTheme` colors, outside Canvas draw lambdas. Canvas callbacks are drawing scopes, not composable scopes.
 - Store build history in app-private JSON with retained APK bytes under a per-project history directory.
 - Auto-version is the next integer greater than existing successful history entries, defaulting to 1. The optional version is currently history/build metadata because arbitrary imported Gradle projects do not share a common version-property contract (unsure).
-- When GitHub Actions reports an Android resource merge error, validate uniqueness of all newly added string resource names before pushing a correction. The current fix removes duplicate `android_build_again` and `android_delete_build` declarations rather than renaming the intended resources.
+- Validate uniqueness of newly added string resources before pushing Android resource fixes.
