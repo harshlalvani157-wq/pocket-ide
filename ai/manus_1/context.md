@@ -2,25 +2,16 @@
 
 ## Current project
 
-Pocket IDE is an Android mobile development workspace. It combines Jetpack Compose UI, project/file/chat workflows, AI coding agents, a terminal, local web/code-server previews, and on-device Android build/install support.
+Pocket IDE is an Android mobile development workspace combining Jetpack Compose UI, project/file/chat workflows, AI coding agents, terminal, local previews, and Android build/install support.
 
-## Implemented in this session
+## Implemented features
 
-- Modern file-tree folder taps now distinguish an unloaded directory from an already-loaded open directory. The first tap loads children and leaves the folder open; a later tap collapses it.
-- Modern file-tree rows now render connected vertical/horizontal guide segments based on depth.
-- Android dashboard tabs now use the requested order: History, Build, Health. Existing overview/logcat branches remain for compatibility with the current dashboard implementation.
-- Build/force-build/build-and-run actions can open a Compose dialog for optional numeric version code and optional build name. Blank version codes use the next history version automatically.
-- Successful APK builds are copied into app-private `filesDir/android-builds/<projectId>/history/` and persisted in a JSON history file, retaining up to 30 entries with metadata and logs.
-- History UI shows build name, version, APK filename/size, build-again, and delete-internal-copy actions. The existing current-APK SAF export remains available from the build menu.
+The modern file tree now opens unloaded folders on the first tap, collapses loaded folders on the next tap, and renders connected depth guide lines. The Android dashboard uses History, Build, and Health order. Build actions prompt for optional version/name metadata, auto-number omitted versions, retain successful APK copies in app-private per-project history, preserve logs, support build-again, and delete retained internal copies.
 
-## Architecture
+## Build-failure action
 
-`MainActivity` creates `MainViewModel` and composes `PocketDevApp`. Compose screens render onboarding, projects, settings, terminal, workspace/chat, file editing, previews, Android builds, and diagnostics. `MainViewModel` owns the primary state flow and coordinates durable operations.
+The first GitHub Actions APK build after feature commit `1127729` failed during Android resource merging because `android_build_again` and `android_delete_build` were accidentally duplicated in `app/src/main/res/values/strings.xml`. Both duplicate declarations were removed. A resource-name uniqueness check now passes. The corrective source change is ready to commit and push; GitHub Actions should then start a new build automatically.
 
-Android history is intentionally implemented with the existing app-private JSON persistence pattern rather than adding a database. `AndroidBuildMetadata` and `AndroidBuildHistoryEntry` live in `runtime/AndroidBuildSupport.kt`; `AppUiState.androidBuildHistory` is populated when a project opens and updated after successful retention/deletion.
+## Validation and Git state
 
-## Verified environment limitation
-
-`bash ./gradlew testOnlineDebugUnitTest --no-daemon` still cannot configure the project because the sandbox has no Android SDK (`ANDROID_HOME` unset and no valid `local.properties` sdk.dir). `git diff --check` passes. Full Kotlin compilation remains unverified in this environment.
-
-The repository is on `main`. The user explicitly authorized committing and pushing this feature after requesting that Manus 1 keep updating its memory files. Feature commit `1127729` was pushed to `origin/main`. The source changes remain subject to the Android SDK validation limitation.
+The sandbox has no Android SDK, so local Gradle compilation remains unavailable. The feature was previously pushed in commits `1127729` and `abf74a2`. This build-failure fix is the next corrective action and is authorized for push by the user.

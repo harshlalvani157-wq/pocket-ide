@@ -382,8 +382,6 @@
     <string name="android_build_current_installed">Build is up to date · Installed on this device</string>
     <string name="android_build_current_not_installed">Build is up to date · Ready to install</string>
     <string name="run_app">Run app</string>
-    <string name="android_build_again">Build again</string>
-    <string name="android_delete_build">Delete internal copy</string>
     <string name="android_build_output">Build output</string>
     <string name="android_view">View</string>
     <string name="android_completed_in">Completed in %1$s</string>
