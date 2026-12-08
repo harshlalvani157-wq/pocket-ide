@@ -4,4 +4,8 @@ ai/
   TODO.md       # done / in progress / next
   RULES.md      # coding style, things to never do
 
+  Read all files in ai/ before doing anything
+
+  Starter CONTEXT.md
+
   
