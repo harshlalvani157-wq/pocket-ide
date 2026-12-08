@@ -2,12 +2,16 @@
 
 ## Completed
 
-The Android dashboard now collects optional build description and custom APK filename values, sanitizes the retained filename, stores the description in build-history JSON, and displays it in history cards. Older history records remain readable. The modern Project Files drawer now exposes Backup project beside upload, with recursive file/folder checkboxes, nested folder navigation, larger guide lines, select-all/cancel/download controls, and the existing safe ZIP exporter. Folder navigation continues during AI/build activity, while mutation actions remain guarded. Concurrent directory loads merge against current state.
+The Android dashboard collects optional build description and custom APK filename values, sanitizes retained filenames, stores descriptions in build-history JSON, and displays them in history cards. Older history records remain readable.
+
+The modern Project Files drawer exposes Backup project beside upload. Backup mode starts with all files and folders selected, supports recursive deselection at any nesting depth, and keeps the existing safe ZIP exporter. Folder navigation remains available during AI/build activity.
+
+The modern tree now uses explicit expanded state. Nested folders open on the first tap and close on the next tap. Guide lines fill fixed-height rows so vertical connectors continue through the full tree instead of stopping between entries.
 
 ## Validation
 
-Static checks pass: `git diff --check`, strings XML parsing, duplicate string detection, and required-resource checks. Local Gradle compilation cannot run because the sandbox lacks the Android SDK and `ANDROID_HOME`; GitHub Actions remains authoritative.
+Focused static checks pass: `git diff --check`, strings XML parsing, and duplicate string detection. Local Gradle compilation cannot run because the sandbox lacks the Android SDK and `ANDROID_HOME`; GitHub Actions remains authoritative.
 
 ## Remaining follow-up
 
-Inspect the final diff, commit with the required attribution if applicable, push the explicitly authorized changes, start the APK workflow, and inspect its result. After a successful APK action, verify on-device that backup selection can deselect nested files, folder opening remains available during an active build/agent, and custom APK filenames appear in history as expected.
+Commit and push this correction, start the APK workflow, and inspect its result. On-device verification should confirm default-selected backup checkboxes, recursive folder deselection, nested folder open/close behavior, and continuous tree connectors.

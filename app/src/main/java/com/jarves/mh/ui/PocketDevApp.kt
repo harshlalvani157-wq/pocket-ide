@@ -6416,7 +6416,7 @@ private fun ModernFilesWorkspace(
     var deleteTarget by remember { mutableStateOf<WorkspaceEntry?>(null) }
     var closeAllConfirmation by remember { mutableStateOf(false) }
     var saveTarget by remember { mutableStateOf<WorkspaceEntry?>(null) }
-    var collapsedDirectories by remember { mutableStateOf(emptySet<String>()) }
+    var expandedDirectories by remember { mutableStateOf(emptySet<String>()) }
     var loadedDirectories by remember { mutableStateOf(emptySet<String>()) }
     val clipboard = LocalClipboardManager.current
     val density = LocalDensity.current
@@ -6444,11 +6444,11 @@ private fun ModernFilesWorkspace(
 
     LaunchedEffect(files.map { it.path }) {
         val directories = files.filter { it.isDirectory }.map { it.path }.toSet()
-        collapsedDirectories = collapsedDirectories.filter { it in directories }.toSet()
+        expandedDirectories = expandedDirectories.filter { it in directories }.toSet()
         loadedDirectories = loadedDirectories.filter { it in directories }.toSet()
     }
     val visibleFiles = files.filter { entry ->
-        entry.path.split('/').dropLast(1).none { it in collapsedDirectories }
+        entry.path.split('/').dropLast(1).all { it in expandedDirectories }
     }
 
     Box(
@@ -6615,7 +6615,7 @@ private fun ModernFilesWorkspace(
                         IconButton(
                             onClick = {
                                 loadedDirectories = emptySet()
-                                collapsedDirectories = emptySet()
+                                expandedDirectories = emptySet()
                                 onRefresh()
                             },
                             enabled = !loading,
@@ -6674,7 +6674,7 @@ private fun ModernFilesWorkspace(
                         Text(stringResource(R.string.no_files), Modifier.padding(14.dp), fontSize = 12.sp)
                     } else {
                         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 6.dp)) {
-                            items(visibleFiles, key = { it.path }) { entry ->
+                            itemsIndexed(visibleFiles, key = { _, entry -> entry.path }) { _, entry ->
                                 Row(
                                     Modifier.fillMaxWidth().combinedClickable(
                                         onClick = {
@@ -6683,18 +6683,14 @@ private fun ModernFilesWorkspace(
                                             } else if (entry.isDirectory) {
                                                 // childCount is populated asynchronously and does not mean the
                                                 // directory's rows have been loaded into this tree yet.
-                                                val hasLoadedChildren = entry.path in loadedDirectories ||
-                                                    files.any { it.path.startsWith("${entry.path}/") }
-                                                if (entry.path in collapsedDirectories) {
-                                                    collapsedDirectories = collapsedDirectories - entry.path
-                                                    loadedDirectories = loadedDirectories + entry.path
-                                                    onLoadDirectory(entry.path)
-                                                } else if (!hasLoadedChildren) {
-                                                    // The first tap loads children and leaves the folder open.
-                                                    loadedDirectories = loadedDirectories + entry.path
-                                                    onLoadDirectory(entry.path)
+                                                if (entry.path in expandedDirectories) {
+                                                    expandedDirectories = expandedDirectories - entry.path
                                                 } else {
-                                                    collapsedDirectories = collapsedDirectories + entry.path
+                                                    expandedDirectories = expandedDirectories + entry.path
+                                                    if (entry.path !in loadedDirectories) {
+                                                        loadedDirectories = loadedDirectories + entry.path
+                                                        onLoadDirectory(entry.path)
+                                                    }
                                                 }
                                             } else {
                                                 onOpenFile(entry)
@@ -6702,12 +6698,12 @@ private fun ModernFilesWorkspace(
                                             }
                                         },
                                         onLongClick = { if (fileOpsEnabled) actionTarget = entry },
-                                    ).padding(start = 8.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                                    ).padding(start = 8.dp, end = 6.dp).height(48.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     val guideColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)
                                     repeat(entry.depth) { level ->
-                                        Canvas(Modifier.size(width = 16.dp, height = 34.dp)) {
+                                        Canvas(Modifier.width(16.dp).fillMaxHeight()) {
                                             drawLine(guideColor, androidx.compose.ui.geometry.Offset(size.width / 2f, 0f), androidx.compose.ui.geometry.Offset(size.width / 2f, size.height), strokeWidth = 2.dp.toPx())
                                             if (level == entry.depth - 1) {
                                                 drawLine(guideColor, androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f), androidx.compose.ui.geometry.Offset(size.width, size.height / 2f), strokeWidth = 2.dp.toPx())
@@ -6719,6 +6715,7 @@ private fun ModernFilesWorkspace(
                                             val descendants = files.filter { it.path != entry.path && it.path.startsWith("${entry.path}/") }
                                             TriStateCheckbox(
                                                 state = when {
+                                                    descendants.isEmpty() && exportSelection.includes(entry.path) -> ToggleableState.On
                                                     descendants.isNotEmpty() && descendants.all { exportSelection.includes(it.path) } -> ToggleableState.On
                                                     descendants.any { exportSelection.includes(it.path) } -> ToggleableState.Indeterminate
                                                     else -> ToggleableState.Off
@@ -6801,7 +6798,7 @@ private fun ModernFilesWorkspace(
                             leadingIcon = { Icon(Icons.Default.KeyboardArrowUp, null) },
                             onClick = {
                                 actionTarget = null
-                                collapsedDirectories = collapsedDirectories + entry.path
+                                expandedDirectories = expandedDirectories - entry.path
                             },
                         )
                     } else {
