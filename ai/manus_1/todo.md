@@ -6,7 +6,7 @@ The modern file drawer now opens an unloaded folder on its first tap, collapses 
 
 ## Validation
 
-`git diff --check` passes and the strings XML parses successfully. The Gradle unit-test command was attempted with `bash ./gradlew testOnlineDebugUnitTest --no-daemon`, but configuration stops before compilation because the sandbox has no Android SDK. The feature was not yet committed or pushed at the time of the previous checkpoint; the user has now explicitly authorized both operations.
+`git diff --check` passes and the strings XML parses successfully. The Gradle unit-test command was attempted with `bash ./gradlew testOnlineDebugUnitTest --no-daemon`, but configuration stops before compilation because the sandbox has no Android SDK. The feature was committed as `1127729` and pushed to `origin/main` after explicit user authorization. The Manus 1 memory update recording that push is included in the follow-up commit.
 
 ## Remaining follow-up
 
