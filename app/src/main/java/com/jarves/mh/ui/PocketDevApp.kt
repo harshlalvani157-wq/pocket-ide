@@ -6429,7 +6429,7 @@ private fun ModernFilesWorkspace(
     LaunchedEffect(files.map { it.path }) {
         val directories = files.filter { it.isDirectory }.map { it.path }.toSet()
         collapsedDirectories = collapsedDirectories.filter { it in directories }.toSet()
-        loadedDirectories = loadedDirectories.filter { it in directories }
+        loadedDirectories = loadedDirectories.filter { it in directories }.toSet()
     }
     val visibleFiles = files.filter { entry ->
         entry.path.split('/').dropLast(1).none { it in collapsedDirectories }

@@ -8,12 +8,12 @@ Pocket IDE is an Android mobile development workspace combining Jetpack Compose 
 
 The Android dashboard uses History, Build, and Health order. Build actions prompt for optional version/name metadata, auto-number omitted versions, retain successful APK copies in app-private per-project history, preserve logs, support build-again, and delete retained internal copies.
 
-The modern file tree now tracks folders whose contents were actually requested. A cached asynchronous `childCount` is not treated as proof that child rows are loaded. The first tap on a folder requests its directory and keeps it open; a later tap collapses it. Manual refresh clears stale loaded/collapsed markers. Connected depth guide lines remain rendered with theme color resolved outside the Canvas drawing callback.
+The modern file tree tracks folders whose contents were actually requested. A cached asynchronous `childCount` is not treated as proof that child rows are loaded. The first tap requests a folder and keeps it open; later taps collapse it. Refresh clears stale state. Connected guide lines remain intact.
 
-## Latest folder-failure action
+## Latest build-failure action
 
-The previous folder implementation incorrectly treated `WorkspaceEntry.childCount` metadata as loaded content. This caused folders with cached counts to collapse without loading children and made creating/seeing files inside them appear broken. The fix uses an explicit `loadedDirectories` UI set plus actual descendant rows, and always reloads when reopening a collapsed directory.
+The first folder regression correction failed Kotlin compilation because `filter { ... }` returned a `List<String>` while `loadedDirectories` is a `Set<String>`. The cleanup now calls `.toSet()`. No folder behavior was removed.
 
 ## Validation and Git state
 
-The sandbox has no Android SDK, so local Gradle compilation remains unavailable. GitHub Actions is the authoritative APK build environment. Previous feature/build-fix commits were pushed to `origin/main`; this folder regression fix is pending commit and push.
+The sandbox has no Android SDK, so local Gradle compilation remains unavailable. GitHub Actions is authoritative. Previous fixes were pushed to `origin/main`; the Set/List correction is pending commit and push.
