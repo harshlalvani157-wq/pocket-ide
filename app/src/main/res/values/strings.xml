@@ -323,6 +323,7 @@
     <string name="expand_folder">Expand folder</string>
     <string name="creating_zip">Creating ZIP…</string>
     <string name="download_zip">Download ZIP</string>
+    <string name="backup_project">Backup project</string>
     <string name="unsaved_changes">Unsaved changes</string>
     <string name="unsaved_changes_description">Save your changes before leaving this file?</string>
     <string name="save">Save</string>
@@ -356,6 +357,10 @@
     <string name="android_build_details_title">Build details</string>
     <string name="android_version_number">Version number (optional)</string>
     <string name="android_build_name_optional">Build name (optional)</string>
+    <string name="android_build_description_optional">Build description (optional)</string>
+    <string name="android_build_description_example">Example: Fixed the folder creation bug reported in issue #42.</string>
+    <string name="android_apk_filename_optional">APK filename (optional)</string>
+    <string name="android_apk_filename_example">Example: pocket-ide-folder-fix.apk</string>
     <string name="android_build_version_help">Leave the version blank to assign the next version automatically.</string>
     <string name="android_history_empty">No successful builds have been saved yet.</string>
     <string name="android_build_unnamed">Unnamed build</string>

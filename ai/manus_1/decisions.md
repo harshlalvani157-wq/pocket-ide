@@ -14,3 +14,6 @@
 - When a folder is collapsed and reopened, request its directory again. Manual refresh clears loaded/collapsed markers.
 - Resolve all theme values outside Canvas drawing callbacks.
 - Store build history in app-private JSON with retained APK bytes under per-project history.
+- Reuse `ExportSelection` for the modern drawer rather than creating a second backup-selection model. This preserves recursive override semantics and the existing path/symlink/runtime-metadata safety checks.
+- Keep folder navigation independent from `fileOpsEnabled`; only mutation actions remain disabled during AI, terminal, build, or export work.
+- Store each retained APK under its build ID directory so the sanitized custom filename can remain visible exactly in history without filename collisions. Legacy history JSON omits the new description field safely via `optString`.

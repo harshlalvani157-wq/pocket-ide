@@ -6,14 +6,12 @@ Pocket IDE is an Android mobile development workspace combining Jetpack Compose 
 
 ## Implemented features
 
-The Android dashboard uses History, Build, and Health order. Build actions prompt for optional version/name metadata, auto-number omitted versions, retain successful APK copies in app-private per-project history, preserve logs, support build-again, and delete retained internal copies.
+The Android dashboard uses History, Build, and Health order. Build actions prompt for optional version/name metadata plus optional description and APK filename. Successful APKs are retained in app-private per-project history using a sanitized requested filename, with backward-compatible JSON persistence, logs, and description visible in history. Existing build-again and delete-retained-copy behavior remains.
 
-The modern file tree tracks folders whose contents were actually requested. A cached asynchronous `childCount` is not treated as proof that child rows are loaded. The first tap requests a folder and keeps it open; later taps collapse it. Refresh clears stale state. Connected guide lines remain intact.
+The modern file drawer now has a Backup project control beside upload. Backup mode reuses `ExportSelection`, renders larger 16dp/2dp tree guide segments and larger checkboxes, supports recursive folder/file selection, keeps folder-name taps available for expansion/collapse, and provides select-all/cancel/download actions. Existing safe ZIP traversal remains the export authority.
 
-## Latest build-failure action
-
-The first folder regression correction failed Kotlin compilation because `filter { ... }` returned a `List<String>` while `loadedDirectories` is a `Set<String>`. The cleanup now calls `.toSet()`. No folder behavior was removed.
+Modern folder navigation is not gated by AI/build mutation guards. `loadProjectDirectory` now merges against the latest workspace state after asynchronous reads so concurrent folder loads do not overwrite one another. Destructive file mutations remain guarded while work is active.
 
 ## Validation and Git state
 
-The sandbox has no Android SDK, so local Gradle compilation remains unavailable. GitHub Actions is authoritative. Previous fixes were pushed to `origin/main`; the Set/List correction is pending commit and push.
+`git diff --check`, XML parsing, duplicate-resource checks, and required-resource checks pass. Local Gradle compilation was attempted with `bash ./gradlew :app:compileOnlineDebugKotlin --no-daemon` but cannot configure because the sandbox has no Android SDK or `ANDROID_HOME`; GitHub Actions is authoritative. The previous run `48047381070` for commit `72eb2f1` completed successfully. Current feature changes are pending commit/push and a new workflow run.

@@ -1791,6 +1791,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return AndroidBuildMetadata(versionCode = next)
     }
 
+    private fun sanitizeRetainedApkName(requested: String?, fallback: String): String {
+        val candidate = requested.orEmpty().trim().substringAfterLast('/').substringAfterLast('\\')
+        val stem = (if (candidate.isBlank()) fallback else candidate).removeSuffix(".apk").trim()
+        val safe = stem.replace(Regex("[^A-Za-z0-9._-]"), "_").trim('.', '_').ifBlank { "app-debug" }
+        return "$safe.apk"
+    }
+
     private fun retainAndroidBuild(
         project: Project,
         apk: File,
@@ -1799,13 +1806,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         if (!apk.isFile) return
         val id = UUID.randomUUID().toString()
-        val retained = File(getApplication<Application>().filesDir, "android-builds/${project.id}/history/$id-${apk.name}")
+        val safeName = sanitizeRetainedApkName(metadata.apkFileName, apk.name)
+        val retained = File(getApplication<Application>().filesDir, "android-builds/${project.id}/history/$id/$safeName")
         runCatching {
             retained.parentFile?.mkdirs()
             apk.copyTo(retained, overwrite = true)
             val entry = AndroidBuildHistoryEntry(
                 id = id, versionCode = metadata.versionCode, versionName = metadata.versionName,
-                buildName = metadata.buildName, builtAtMillis = System.currentTimeMillis(),
+                buildName = metadata.buildName, description = metadata.description, builtAtMillis = System.currentTimeMillis(),
                 apkPath = retained.absolutePath, apkFileName = retained.name, apkSizeBytes = retained.length(),
                 log = log.takeLast(MAX_ANDROID_BUILD_LOG),
             )
@@ -1814,7 +1822,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 parentFile?.mkdirs()
                 writeText(JSONArray(history.map { item -> JSONObject().apply {
                     put("id", item.id); put("versionCode", item.versionCode); put("versionName", item.versionName)
-                    put("buildName", item.buildName); put("builtAtMillis", item.builtAtMillis); put("apkPath", item.apkPath)
+                    put("buildName", item.buildName); put("description", item.description); put("builtAtMillis", item.builtAtMillis); put("apkPath", item.apkPath)
                     put("apkFileName", item.apkFileName); put("apkSizeBytes", item.apkSizeBytes); put("packageName", item.packageName)
                     put("log", item.log)
                 } }).toString())
@@ -1831,6 +1839,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 id = item.optString("id"), versionCode = item.optInt("versionCode", 1),
                 versionName = item.optString("versionName").takeIf(String::isNotBlank),
                 buildName = item.optString("buildName").takeIf(String::isNotBlank),
+                description = item.optString("description").takeIf(String::isNotBlank),
                 builtAtMillis = item.optLong("builtAtMillis"), apkPath = item.optString("apkPath"),
                 apkFileName = item.optString("apkFileName"), apkSizeBytes = item.optLong("apkSizeBytes"),
                 packageName = item.optString("packageName").takeIf(String::isNotBlank), log = item.optString("log"),
@@ -1844,7 +1853,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (entry.id != id) false else { runCatching { File(entry.apkPath).delete() }; true }
         }
         _state.update { it.copy(androidBuildHistory = remaining) }
-        runCatching { androidBuildHistoryFile(project.id).writeText(JSONArray(remaining.map { item -> JSONObject().put("id", item.id).put("versionCode", item.versionCode).put("versionName", item.versionName).put("buildName", item.buildName).put("builtAtMillis", item.builtAtMillis).put("apkPath", item.apkPath).put("apkFileName", item.apkFileName).put("apkSizeBytes", item.apkSizeBytes).put("packageName", item.packageName).put("log", item.log) }).toString()) }
+        runCatching { androidBuildHistoryFile(project.id).writeText(JSONArray(remaining.map { item -> JSONObject().put("id", item.id).put("versionCode", item.versionCode).put("versionName", item.versionName).put("buildName", item.buildName).put("description", item.description).put("builtAtMillis", item.builtAtMillis).put("apkPath", item.apkPath).put("apkFileName", item.apkFileName).put("apkSizeBytes", item.apkSizeBytes).put("packageName", item.packageName).put("log", item.log) }).toString()) }
     }
 
     private fun saveAndroidBuildRecord(projectId: String) {
@@ -4288,11 +4297,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun loadProjectDirectory(relativePath: String) {
         val project = _state.value.activeProject ?: return
-        val existingEntries = _state.value.workspaceFiles
         viewModelScope.launch {
             val (children, updatedEntries) = withContext(Dispatchers.IO) {
                 val loadedChildren = readWorkspaceDirectory(project, relativePath)
                 val prefix = relativePath.trim('/').let { if (it.isBlank()) "" else "$it/" }
+                val existingEntries = _state.value.workspaceFiles
                 val retained = existingEntries.filterNot { entry ->
                     entry.path.startsWith(prefix) && entry.path.removePrefix(prefix).let { !it.contains('/') }
                 }

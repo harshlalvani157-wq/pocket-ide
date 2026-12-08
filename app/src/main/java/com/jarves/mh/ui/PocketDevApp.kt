@@ -5204,6 +5204,8 @@ private fun AndroidDashboardScreen(
     var buildDialogAction by remember { mutableStateOf<AndroidAction?>(null) }
     var buildVersion by rememberSaveable { mutableStateOf("") }
     var buildName by rememberSaveable { mutableStateOf("") }
+    var buildDescription by rememberSaveable { mutableStateOf("") }
+    var buildApkFileName by rememberSaveable { mutableStateOf("") }
     val liveElapsedSeconds = state.androidBuildStartedAtMillis?.let { rememberLiveElapsedSeconds(it) }
     LaunchedEffect(Unit) { onRefresh() }
     LaunchedEffect(section) { onStopLogcat() }
@@ -5549,15 +5551,19 @@ private fun AndroidDashboardScreen(
             text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(value = buildVersion, onValueChange = { buildVersion = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.android_version_number)) }, singleLine = true)
                 OutlinedTextField(value = buildName, onValueChange = { buildName = it }, label = { Text(stringResource(R.string.android_build_name_optional)) }, singleLine = true)
+                OutlinedTextField(value = buildDescription, onValueChange = { buildDescription = it }, label = { Text(stringResource(R.string.android_build_description_optional)) }, placeholder = { Text(stringResource(R.string.android_build_description_example)) }, minLines = 2, maxLines = 4)
+                OutlinedTextField(value = buildApkFileName, onValueChange = { buildApkFileName = it }, label = { Text(stringResource(R.string.android_apk_filename_optional)) }, placeholder = { Text(stringResource(R.string.android_apk_filename_example)) }, singleLine = true)
                 Text(stringResource(R.string.android_build_version_help), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } },
             confirmButton = { Button(onClick = {
                 val code = buildVersion.toIntOrNull()?.takeIf { it > 0 } ?: (state.androidBuildHistory.maxOfOrNull { it.versionCode }?.plus(1) ?: 1)
                 val action = buildDialogAction ?: AndroidAction.BUILD
-                onBuildWithMetadata(action, AndroidBuildMetadata(code, buildName = buildName.trim().takeIf(String::isNotBlank)))
+                onBuildWithMetadata(action, AndroidBuildMetadata(code, buildName = buildName.trim().takeIf(String::isNotBlank), description = buildDescription.trim().takeIf(String::isNotBlank), apkFileName = buildApkFileName.trim().takeIf(String::isNotBlank)))
                 buildDialogAction = null
                 buildVersion = ""
                 buildName = ""
+                buildDescription = ""
+                buildApkFileName = ""
             }) { Text(stringResource(R.string.build)) } },
             dismissButton = { TextButton(onClick = { buildDialogAction = null }) { Text(stringResource(R.string.cancel)) } },
         )
@@ -5574,6 +5580,7 @@ private fun AndroidBuildHistoryPanel(state: AppUiState, onBuildAgain: () -> Unit
                 Text(entry.buildName ?: stringResource(R.string.android_build_unnamed), fontWeight = FontWeight.SemiBold)
                 Text("v${entry.versionCode}${entry.versionName?.let { " · $it" } ?: ""}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("${entry.apkFileName} · ${formatFileSize(entry.apkSizeBytes)}", fontSize = 12.sp)
+                entry.description?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) { TextButton(onClick = onBuildAgain) { Text(stringResource(R.string.android_build_again)) }; TextButton(onClick = { onDelete(entry) }) { Text(stringResource(R.string.android_delete_build)) } }
             } }
         }
@@ -6386,6 +6393,15 @@ private fun ModernFilesWorkspace(
     onReloadFile: () -> Unit,
     onDismissConflict: () -> Unit,
     onSwitchToClassic: () -> Unit,
+    selectionMode: Boolean,
+    exportSelection: ExportSelection,
+    exportRunning: Boolean,
+    exportEnabled: Boolean,
+    onEnterSelection: () -> Unit,
+    onCancelSelection: () -> Unit,
+    onToggleSelection: (WorkspaceEntry) -> Unit,
+    onSelectAll: () -> Unit,
+    onDownloadSelection: () -> Unit,
     drawerTopInset: androidx.compose.ui.unit.Dp,
     fileOpsEnabled: Boolean,
     onCreateEntry: (parentPath: String, name: String, isDirectory: Boolean) -> Unit,
@@ -6570,6 +6586,12 @@ private fun ModernFilesWorkspace(
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.project_files), Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         IconButton(
+                            onClick = { if (selectionMode) onCancelSelection() else onEnterSelection() },
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Icon(Icons.Default.Save, stringResource(R.string.backup_project), Modifier.size(20.dp))
+                        }
+                        IconButton(
                             onClick = { onUploadInto("") },
                             enabled = fileOpsEnabled,
                             modifier = Modifier.size(32.dp),
@@ -6656,7 +6678,9 @@ private fun ModernFilesWorkspace(
                                 Row(
                                     Modifier.fillMaxWidth().combinedClickable(
                                         onClick = {
-                                            if (entry.isDirectory) {
+                                            if (selectionMode && !entry.isDirectory) {
+                                                onToggleSelection(entry)
+                                            } else if (entry.isDirectory) {
                                                 // childCount is populated asynchronously and does not mean the
                                                 // directory's rows have been loaded into this tree yet.
                                                 val hasLoadedChildren = entry.path in loadedDirectories ||
@@ -6683,11 +6707,27 @@ private fun ModernFilesWorkspace(
                                 ) {
                                     val guideColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)
                                     repeat(entry.depth) { level ->
-                                        Canvas(Modifier.size(width = 12.dp, height = 28.dp)) {
-                                            drawLine(guideColor, androidx.compose.ui.geometry.Offset(size.width / 2f, 0f), androidx.compose.ui.geometry.Offset(size.width / 2f, size.height))
+                                        Canvas(Modifier.size(width = 16.dp, height = 34.dp)) {
+                                            drawLine(guideColor, androidx.compose.ui.geometry.Offset(size.width / 2f, 0f), androidx.compose.ui.geometry.Offset(size.width / 2f, size.height), strokeWidth = 2.dp.toPx())
                                             if (level == entry.depth - 1) {
-                                                drawLine(guideColor, androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f), androidx.compose.ui.geometry.Offset(size.width, size.height / 2f))
+                                                drawLine(guideColor, androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f), androidx.compose.ui.geometry.Offset(size.width, size.height / 2f), strokeWidth = 2.dp.toPx())
                                             }
+                                        }
+                                    }
+                                    if (selectionMode) {
+                                        if (entry.isDirectory) {
+                                            val descendants = files.filter { it.path != entry.path && it.path.startsWith("${entry.path}/") }
+                                            TriStateCheckbox(
+                                                state = when {
+                                                    descendants.isNotEmpty() && descendants.all { exportSelection.includes(it.path) } -> ToggleableState.On
+                                                    descendants.any { exportSelection.includes(it.path) } -> ToggleableState.Indeterminate
+                                                    else -> ToggleableState.Off
+                                                },
+                                                onClick = { onToggleSelection(entry) },
+                                                modifier = Modifier.size(42.dp),
+                                            )
+                                        } else {
+                                            Checkbox(checked = exportSelection.includes(entry.path), onCheckedChange = { onToggleSelection(entry) }, modifier = Modifier.size(42.dp))
                                         }
                                     }
                                     Icon(
@@ -6698,6 +6738,19 @@ private fun ModernFilesWorkspace(
                                     )
                                     Spacer(Modifier.width(6.dp))
                                     Text(entry.name, Modifier.weight(1f), maxLines = 1, fontSize = 15.sp)
+                                }
+                            }
+                            if (selectionMode) {
+                                item(key = "backup-actions") {
+                                    Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedButton(onClick = onSelectAll, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.select_all)) }
+                                        OutlinedButton(onClick = onCancelSelection, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.action_cancel)) }
+                                    }
+                                    Button(onClick = onDownloadSelection, enabled = exportEnabled && !exportRunning, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).navigationBarsPadding()) {
+                                        if (exportRunning) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Icon(Icons.Default.Save, null)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(stringResource(if (exportRunning) R.string.creating_zip else R.string.backup_project))
+                                    }
                                 }
                             }
                         }
@@ -6974,6 +7027,15 @@ private fun FilesTab(
             onReloadFile = onReloadFile,
             onDismissConflict = onDismissConflict,
             onSwitchToClassic = { onModernModeChange(false) },
+            selectionMode = selectionMode,
+            exportSelection = exportSelection,
+            exportRunning = exportRunning,
+            exportEnabled = exportEnabled,
+            onEnterSelection = onEnterSelection,
+            onCancelSelection = onCancelSelection,
+            onToggleSelection = onToggleSelection,
+            onSelectAll = onSelectAll,
+            onDownloadSelection = onDownloadSelection,
             fileOpsEnabled = fileOpsEnabled,
             onCreateEntry = onCreateEntry,
             onRenameEntry = onRenameEntry,

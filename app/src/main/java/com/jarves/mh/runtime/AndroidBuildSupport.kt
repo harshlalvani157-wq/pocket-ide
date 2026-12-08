@@ -85,6 +85,8 @@ data class AndroidBuildMetadata(
     val versionCode: Int,
     val versionName: String? = null,
     val buildName: String? = null,
+    val description: String? = null,
+    val apkFileName: String? = null,
 )
 
 data class AndroidBuildHistoryEntry(
@@ -92,6 +94,7 @@ data class AndroidBuildHistoryEntry(
     val versionCode: Int,
     val versionName: String? = null,
     val buildName: String? = null,
+    val description: String? = null,
     val builtAtMillis: Long,
     val apkPath: String,
     val apkFileName: String,

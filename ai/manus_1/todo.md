@@ -2,16 +2,12 @@
 
 ## Completed
 
-The Android dashboard uses History, Build, and Health order. Build actions prompt for optional version/name metadata, auto-number omitted versions, retain successful APK copies internally, preserve logs and metadata in history, support build-again, and allow deleting retained internal copies. Folder opening now distinguishes actual loaded directories from asynchronous metadata and refreshes correctly.
-
-## Latest build-failure action
-
-GitHub Actions reported a Kotlin type mismatch at `PocketDevApp.kt:6432`: filtering a set produced a list assigned to `loadedDirectories`. The fix adds `.toSet()` and preserves the folder-loading behavior. This correction is pending commit/push and should trigger a fresh APK action.
+The Android dashboard now collects optional build description and custom APK filename values, sanitizes the retained filename, stores the description in build-history JSON, and displays it in history cards. Older history records remain readable. The modern Project Files drawer now exposes Backup project beside upload, with recursive file/folder checkboxes, nested folder navigation, larger guide lines, select-all/cancel/download controls, and the existing safe ZIP exporter. Folder navigation continues during AI/build activity, while mutation actions remain guarded. Concurrent directory loads merge against current state.
 
 ## Validation
 
-The sandbox still has no Android SDK, so local Gradle compilation cannot run. GitHub Actions remains authoritative.
+Static checks pass: `git diff --check`, strings XML parsing, duplicate string detection, and required-resource checks. Local Gradle compilation cannot run because the sandbox lacks the Android SDK and `ANDROID_HOME`; GitHub Actions remains authoritative.
 
 ## Remaining follow-up
 
-Inspect the next GitHub Actions run and then verify folder opening and creating files inside folders on-device.
+Inspect the final diff, commit with the required attribution if applicable, push the explicitly authorized changes, start the APK workflow, and inspect its result. After a successful APK action, verify on-device that backup selection can deselect nested files, folder opening remains available during an active build/agent, and custom APK filenames appear in history as expected.
