@@ -6,7 +6,7 @@ The Android dashboard collects optional build description and custom APK filenam
 
 The modern Project Files drawer exposes Backup project beside upload. Backup mode starts with all files and folders selected, supports recursive deselection at any nesting depth, and keeps the existing safe ZIP exporter. Folder navigation remains available during AI/build activity.
 
-The modern tree now uses explicit expanded state. Nested folders open on the first tap and close on the next tap. Guide lines fill fixed-height rows so vertical connectors continue through the full tree instead of stopping between entries.
+The modern tree opens and closes nested folders on deterministic single taps. Reopening always refreshes the directory instead of relying on a stale loaded marker. Guide lines continue through active branches and terminate at the final descendant with a horizontal elbow.
 
 ## Validation
 
@@ -14,4 +14,4 @@ Focused static checks pass: `git diff --check`, strings XML parsing, and duplica
 
 ## Remaining follow-up
 
-Commit and push this correction, start the APK workflow, and inspect its result. On-device verification should confirm default-selected backup checkboxes, recursive folder deselection, nested folder open/close behavior, and continuous tree connectors.
+Commit and push this correction, start the APK workflow, and inspect its result. On-device verification should confirm nested folder loading, final-row connector elbows, default-selected backup checkboxes, and recursive folder deselection.

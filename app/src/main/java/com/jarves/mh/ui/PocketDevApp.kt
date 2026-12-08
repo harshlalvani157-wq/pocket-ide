@@ -6417,7 +6417,6 @@ private fun ModernFilesWorkspace(
     var closeAllConfirmation by remember { mutableStateOf(false) }
     var saveTarget by remember { mutableStateOf<WorkspaceEntry?>(null) }
     var expandedDirectories by remember { mutableStateOf(emptySet<String>()) }
-    var loadedDirectories by remember { mutableStateOf(emptySet<String>()) }
     val clipboard = LocalClipboardManager.current
     val density = LocalDensity.current
     val drawerWidthPx = with(density) { 300.dp.toPx() }
@@ -6445,7 +6444,6 @@ private fun ModernFilesWorkspace(
     LaunchedEffect(files.map { it.path }) {
         val directories = files.filter { it.isDirectory }.map { it.path }.toSet()
         expandedDirectories = expandedDirectories.filter { it in directories }.toSet()
-        loadedDirectories = loadedDirectories.filter { it in directories }.toSet()
     }
     val visibleFiles = files.filter { entry ->
         entry.path.split('/').dropLast(1).all { it in expandedDirectories }
@@ -6614,7 +6612,6 @@ private fun ModernFilesWorkspace(
                         }
                         IconButton(
                             onClick = {
-                                loadedDirectories = emptySet()
                                 expandedDirectories = emptySet()
                                 onRefresh()
                             },
@@ -6674,7 +6671,7 @@ private fun ModernFilesWorkspace(
                         Text(stringResource(R.string.no_files), Modifier.padding(14.dp), fontSize = 12.sp)
                     } else {
                         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 6.dp)) {
-                            itemsIndexed(visibleFiles, key = { _, entry -> entry.path }) { _, entry ->
+                            itemsIndexed(visibleFiles, key = { _, entry -> entry.path }) { visibleIndex, entry ->
                                 Row(
                                     Modifier.fillMaxWidth().combinedClickable(
                                         onClick = {
@@ -6687,10 +6684,7 @@ private fun ModernFilesWorkspace(
                                                     expandedDirectories = expandedDirectories - entry.path
                                                 } else {
                                                     expandedDirectories = expandedDirectories + entry.path
-                                                    if (entry.path !in loadedDirectories) {
-                                                        loadedDirectories = loadedDirectories + entry.path
-                                                        onLoadDirectory(entry.path)
-                                                    }
+                                                    onLoadDirectory(entry.path)
                                                 }
                                             } else {
                                                 onOpenFile(entry)
@@ -6703,10 +6697,25 @@ private fun ModernFilesWorkspace(
                                 ) {
                                     val guideColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)
                                     repeat(entry.depth) { level ->
+                                        val continues = visibleFiles.drop(visibleIndex + 1)
+                                            .takeWhile { it.depth > level }
+                                            .isNotEmpty()
                                         Canvas(Modifier.width(16.dp).fillMaxHeight()) {
-                                            drawLine(guideColor, androidx.compose.ui.geometry.Offset(size.width / 2f, 0f), androidx.compose.ui.geometry.Offset(size.width / 2f, size.height), strokeWidth = 2.dp.toPx())
-                                            if (level == entry.depth - 1) {
-                                                drawLine(guideColor, androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f), androidx.compose.ui.geometry.Offset(size.width, size.height / 2f), strokeWidth = 2.dp.toPx())
+                                            val center = size.height / 2f
+                                            val x = size.width / 2f
+                                            drawLine(
+                                                guideColor,
+                                                androidx.compose.ui.geometry.Offset(x, 0f),
+                                                androidx.compose.ui.geometry.Offset(x, if (continues) size.height else center),
+                                                strokeWidth = 2.dp.toPx(),
+                                            )
+                                            if (!continues) {
+                                                drawLine(
+                                                    guideColor,
+                                                    androidx.compose.ui.geometry.Offset(x, center),
+                                                    androidx.compose.ui.geometry.Offset(size.width, center),
+                                                    strokeWidth = 2.dp.toPx(),
+                                                )
                                             }
                                         }
                                     }
