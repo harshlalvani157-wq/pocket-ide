@@ -16,6 +16,6 @@
 - Reuse `ExportSelection` for the modern drawer rather than creating a second backup-selection model. Its default-included state makes all files and folders selected when backup mode starts, and directory overrides recursively include or exclude descendants.
 - Keep folder navigation independent from `fileOpsEnabled`; only mutation actions remain disabled during AI, terminal, build, or export work.
 - Store each retained APK under its build ID directory so the sanitized custom filename can remain visible exactly in history without filename collisions. Legacy history JSON omits the new description field safely via `optString`.
-- Remove redundant workspace chrome instead of duplicating navigation: the floating switcher is the compact navigation surface, while project build/history actions live in the modern files header menu.
+- Remove redundant workspace chrome only on Files instead of changing every section: the floating switcher replaces the Files bottom bar, while Chat, Editor, Terminal, and Preview retain their original navigation. Project build/history actions live in the modern files header menu.
 - Do not let asynchronous directory responses prune modern `expandedDirectories`; only explicit user collapse removes expansion state. This avoids first-tap and nested-folder races.
 - Keep destination icons semantically literal in the floating switcher: chat, folder, edit, preview, terminal, settings, and fullscreen. Use content descriptions even though the expanded control is icon-led.

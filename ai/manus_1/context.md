@@ -16,7 +16,7 @@ Modern folder navigation is not gated by AI/build mutation guards. `loadProjectD
 
 ## Workspace navigation pass
 
-The workspace no longer renders the large bottom tab bar. The project-name top bar is also hidden on the Files tab. Chat, Files, Editor, Preview, and Terminal remain reachable from the floating workspace switcher, whose icons now use direct destination symbols and accessible descriptions. The switcher keeps settings, fullscreen, drag, and collapse controls.
+The large bottom tab bar is hidden only on the Files tab. Chat, Editor, Terminal, Preview, and the other non-Files sections retain the original bottom navigation. The project-name top bar is also hidden only on Files. The floating workspace switcher uses direct destination symbols and accessible descriptions, and keeps settings, fullscreen, drag, and collapse controls.
 
 Project Android build and chat-history actions are available from the three-dot menu in the modern Project Files drawer header. Their existing dashboard and chat dialog behavior is preserved.
 

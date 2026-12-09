@@ -4823,6 +4823,27 @@ private fun WorkspaceScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             )
         },
+        bottomBar = {
+            if (selectedTab != WorkspaceTab.FILES && !editorFullscreen && !keyboardVisible) NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                WorkspaceTab.entries.filter { it != WorkspaceTab.CHANGES }.forEach { tab ->
+                    NavigationBarItem(
+                        selected = selectedTab == tab,
+                        onClick = {
+                            selectedTab = tab
+                            if (tab == WorkspaceTab.FILES) onRefreshFiles()
+                            if (tab == WorkspaceTab.TERMINAL) onTerminalOpened()
+                        },
+                        icon = { Icon(tab.icon, stringResource(tab.labelRes)) },
+                        label = { Text(stringResource(tab.labelRes), fontSize = 10.sp) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                        ),
+                    )
+                }
+            }
+        },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(if (editorFullscreen) PaddingValues(0.dp) else padding)) {
             when (selectedTab) {
