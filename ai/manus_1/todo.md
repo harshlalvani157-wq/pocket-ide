@@ -14,4 +14,4 @@ Focused static checks pass: `git diff --check`, strings XML parsing, duplicate s
 
 ## Remaining follow-up
 
-Build and inspect this follow-up. Do not commit or push until explicitly requested. On-device verification should confirm nested folder loading, final-row connector elbows, adaptive floating-menu direction, persisted orientation, no floating fullscreen action, Files-only hidden chrome, restored Chat/Editor/Terminal/Preview bottom navigation, file-header build/history actions, one-file open strip, default-selected backup checkboxes, and recursive folder deselection.
+The follow-up was committed and pushed after explicit user authorization. On-device verification should confirm nested folder loading, final-row connector elbows, adaptive floating-menu direction, persisted orientation, no floating fullscreen action, Files-only hidden chrome, restored Chat/Editor/Terminal/Preview bottom navigation, file-header build/history actions, one-file open strip, default-selected backup checkboxes, and recursive folder deselection.

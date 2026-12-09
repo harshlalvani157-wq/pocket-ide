@@ -28,4 +28,4 @@ The floating menu no longer includes fullscreen. It supports horizontal or verti
 
 ## Validation and Git state
 
-Focused static checks pass: `git diff --check`, XML parsing, and duplicate-resource checks. Local Gradle compilation remains unavailable because the sandbox has no Android SDK or `ANDROID_HOME`; GitHub Actions is authoritative. This follow-up pass is currently uncommitted and unpushed.
+Focused static checks pass: `git diff --check`, XML parsing, and duplicate-resource checks within each resource qualifier. Local Gradle compilation remains unavailable because the sandbox has no Android SDK or `ANDROID_HOME`; GitHub Actions is authoritative. This follow-up pass was committed as `c18841a` (`Fix nested tree navigation and floating menu`) and pushed to `origin/main`. The push should trigger `.github/workflows/generate-app.yml`; the available GitHub CLI status query returned HTTP 401, so the run cannot be inspected from this session.
