@@ -148,6 +148,8 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material.icons.filled.Redo
@@ -226,8 +228,10 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -322,6 +326,11 @@ private enum class WorkspaceTab(@StringRes val labelRes: Int, val icon: ImageVec
     TERMINAL(R.string.tab_terminal, Icons.Default.Terminal),
     CHANGES(R.string.tab_changes, Icons.Default.Code),
     PREVIEW(R.string.tab_preview, Icons.Default.Preview),
+}
+
+private enum class FloatingMenuLayout {
+    HORIZONTAL,
+    VERTICAL,
 }
 
 @Composable
@@ -4535,6 +4544,7 @@ private fun WorkspaceScreen(
     var editorFullscreen by rememberSaveable { mutableStateOf(false) }
     var modernFilesMode by rememberSaveable { mutableStateOf(true) }
     var floatingExpanded by rememberSaveable { mutableStateOf(false) }
+    var floatingMenuLayout by rememberSaveable { mutableStateOf(FloatingMenuLayout.HORIZONTAL) }
     var showDisplaySettings by rememberSaveable { mutableStateOf(false) }
     var floatingOffsetX by rememberSaveable { mutableFloatStateOf(0f) }
     var floatingOffsetY by rememberSaveable { mutableFloatStateOf(0f) }
@@ -4741,6 +4751,9 @@ private fun WorkspaceScreen(
             onSave = onSaveFile,
             onReload = onReloadFile,
             onDismissConflict = onDismissFileConflict,
+            onBuildAndroid = { showAndroidBuild = true },
+            onShowChatHistory = { showChats = true },
+            androidBuildEnabled = isAndroidProject && !state.isRunning && !state.projectTerminalRunning,
         )
         return
     }
@@ -5017,6 +5030,7 @@ private fun WorkspaceScreen(
                     uiScale = codeServerScale,
                     onUiScaleChange = onCodeServerScaleChange,
                     floatingExpanded = floatingExpanded,
+                    floatingMenuLayout = floatingMenuLayout,
                     floatingOffsetX = floatingOffsetX,
                     floatingOffsetY = floatingOffsetY,
                     onFloatingDrag = { dx, dy ->
@@ -5024,6 +5038,7 @@ private fun WorkspaceScreen(
                         floatingOffsetY = (floatingOffsetY + dy).coerceIn(-1400f, 0f)
                     },
                     onFloatingExpandedChange = { floatingExpanded = it },
+                    onFloatingMenuLayoutChange = { floatingMenuLayout = it },
                     onNavigate = { tab ->
                         editorFullscreen = tab == WorkspaceTab.EDITOR && state.codeServerRunning
                         selectedTab = tab
@@ -5036,6 +5051,7 @@ private fun WorkspaceScreen(
             }
             if (selectedTab != WorkspaceTab.EDITOR || !state.codeServerRunning) CodeServerFloatingBall(
                 expanded = floatingExpanded,
+                menuLayout = floatingMenuLayout,
                 offsetX = floatingOffsetX,
                 offsetY = floatingOffsetY,
                 onDrag = { dx, dy ->
@@ -5043,6 +5059,7 @@ private fun WorkspaceScreen(
                     floatingOffsetY = (floatingOffsetY + dy).coerceIn(-1400f, 0f)
                 },
                 onExpandedChange = { floatingExpanded = it },
+                onMenuLayoutChange = { floatingMenuLayout = it },
                 onNavigate = { tab ->
                     editorFullscreen = tab == WorkspaceTab.EDITOR && state.codeServerRunning
                     selectedTab = tab
@@ -5050,14 +5067,6 @@ private fun WorkspaceScreen(
                     if (tab == WorkspaceTab.TERMINAL) onTerminalOpened()
                 },
                 onOpenSettings = { showDisplaySettings = true },
-                onToggleFullscreen = {
-                    if (selectedTab != WorkspaceTab.EDITOR) {
-                        selectedTab = WorkspaceTab.EDITOR
-                        editorFullscreen = state.codeServerRunning
-                    } else {
-                        editorFullscreen = !editorFullscreen
-                    }
-                },
             )
         }
     }
@@ -5079,6 +5088,25 @@ private fun WorkspaceScreen(
                     valueRange = 0.75f..1.5f,
                     steps = 14,
                 )
+                Text("Floating menu direction", fontWeight = FontWeight.SemiBold)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { floatingMenuLayout = FloatingMenuLayout.HORIZONTAL },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Default.SwapHoriz, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Horizontal")
+                    }
+                    OutlinedButton(
+                        onClick = { floatingMenuLayout = FloatingMenuLayout.VERTICAL },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Default.SwapVert, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Vertical")
+                    }
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = { onCodeServerScaleChange(1f) }) { Text("Reset") }
                     TextButton(onClick = { showDisplaySettings = false }) { Text(stringResource(R.string.action_close)) }
@@ -5856,6 +5884,9 @@ private fun FileViewerScreen(
     onDismissConflict: () -> Unit,
     drawerOpen: Boolean = false,
     onDrawerOpenChange: (Boolean) -> Unit = {},
+    onBuildAndroid: () -> Unit = {},
+    onShowChatHistory: () -> Unit = {},
+    androidBuildEnabled: Boolean = false,
 ) {
     val fileName = file.path.substringAfterLast('/')
     val ext = fileName.substringAfterLast('.', "")
@@ -5868,6 +5899,7 @@ private fun FileViewerScreen(
     var showFind by remember { mutableStateOf(false) }
     var showEditorPalette by remember { mutableStateOf(false) }
     var showFileActions by remember { mutableStateOf(false) }
+    var showProjectActions by remember { mutableStateOf(false) }
     var editorPalette by rememberSaveable {
         mutableStateOf(
             runCatching {
@@ -5972,12 +6004,7 @@ private fun FileViewerScreen(
         topBar = {
             Column {
                 TopAppBar(
-                title = {
-                    Column {
-                        Text(fileName, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(file.path, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                },
+                title = {},
                 navigationIcon = {
                     if (modernMode) {
                         IconButton(onClick = { onDrawerOpenChange(!drawerOpen) }) {
@@ -5990,6 +6017,28 @@ private fun FileViewerScreen(
                     }
                 },
                 actions = {
+                    Box {
+                        IconButton(onClick = { showProjectActions = true }) {
+                            Icon(Icons.Default.MoreVert, stringResource(R.string.ws_project_options))
+                        }
+                        DropdownMenu(
+                            expanded = showProjectActions,
+                            onDismissRequest = { showProjectActions = false },
+                        ) {
+                            if (androidBuildEnabled) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.ws_build_run_android)) },
+                                    leadingIcon = { Icon(Icons.Default.Build, null) },
+                                    onClick = { showProjectActions = false; onBuildAndroid() },
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.ws_project_chats)) },
+                                leadingIcon = { Icon(Icons.Default.History, null) },
+                                onClick = { showProjectActions = false; onShowChatHistory() },
+                            )
+                        }
+                    }
                     if (file.content != null) {
                         IconButton(onClick = { showFind = !showFind }) {
                             Icon(Icons.Default.Search, stringResource(R.string.find_in_file))
@@ -6055,7 +6104,7 @@ private fun FileViewerScreen(
                 },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 )
-                if (modernMode && openFiles.size > 1) {
+                if (modernMode && openFiles.isNotEmpty()) {
                     Row(
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
                             .background(MaterialTheme.colorScheme.background)
@@ -6413,7 +6462,6 @@ private fun ModernFilesWorkspace(
     var closeAllConfirmation by remember { mutableStateOf(false) }
     var saveTarget by remember { mutableStateOf<WorkspaceEntry?>(null) }
     var expandedDirectories by remember { mutableStateOf(emptySet<String>()) }
-    var projectMenuOpen by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
     val density = LocalDensity.current
     val drawerWidthPx = with(density) { 300.dp.toPx() }
@@ -6499,6 +6547,9 @@ private fun ModernFilesWorkspace(
                     onCloseOpenedFile = onCloseOpenedFile,
                     drawerOpen = drawerOpen,
                     onDrawerOpenChange = { settleDrawer(it) },
+                    onBuildAndroid = onBuildAndroid,
+                    onShowChatHistory = onShowChatHistory,
+                    androidBuildEnabled = androidBuildEnabled,
                 )
             }
         } else {
@@ -6580,28 +6631,7 @@ private fun ModernFilesWorkspace(
                         Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Default.Folder, null, Modifier.size(19.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.project_files), Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        Box {
-                            IconButton(onClick = { projectMenuOpen = true }, modifier = Modifier.size(36.dp)) {
-                                Icon(Icons.Default.MoreVert, stringResource(R.string.ws_project_options), Modifier.size(20.dp))
-                            }
-                            DropdownMenu(expanded = projectMenuOpen, onDismissRequest = { projectMenuOpen = false }) {
-                                if (androidBuildEnabled) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.ws_build_run_android)) },
-                                        leadingIcon = { Icon(Icons.Default.Build, null) },
-                                        onClick = { projectMenuOpen = false; onBuildAndroid() },
-                                    )
-                                }
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.ws_project_chats)) },
-                                    leadingIcon = { Icon(Icons.Default.History, null) },
-                                    onClick = { projectMenuOpen = false; onShowChatHistory() },
-                                )
-                            }
-                        }
+                        Spacer(Modifier.weight(1f))
                         IconButton(
                             onClick = { if (selectionMode) onCancelSelection() else onEnterSelection() },
                             modifier = Modifier.size(36.dp),
@@ -8679,10 +8709,12 @@ private fun CodeServerTab(
     uiScale: Float,
     onUiScaleChange: (Float) -> Unit,
     floatingExpanded: Boolean,
+    floatingMenuLayout: FloatingMenuLayout,
     floatingOffsetX: Float,
     floatingOffsetY: Float,
     onFloatingDrag: (Float, Float) -> Unit,
     onFloatingExpandedChange: (Boolean) -> Unit,
+    onFloatingMenuLayoutChange: (FloatingMenuLayout) -> Unit,
     onNavigate: (WorkspaceTab) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
@@ -9036,13 +9068,14 @@ private fun CodeServerTab(
                 )
                 CodeServerFloatingBall(
                     expanded = floatingExpanded,
+                    menuLayout = floatingMenuLayout,
                     offsetX = floatingOffsetX,
                     offsetY = floatingOffsetY,
                     onDrag = onFloatingDrag,
                     onExpandedChange = onFloatingExpandedChange,
+                    onMenuLayoutChange = onFloatingMenuLayoutChange,
                     onNavigate = onNavigate,
                     onOpenSettings = onOpenSettings,
-                    onToggleFullscreen = onToggleFullscreen,
                 )
                 }
             }
@@ -9078,55 +9111,99 @@ private fun CodeServerTab(
 @Composable
 private fun BoxScope.CodeServerFloatingBall(
     expanded: Boolean,
+    menuLayout: FloatingMenuLayout,
     offsetX: Float,
     offsetY: Float,
     onDrag: (Float, Float) -> Unit,
     onExpandedChange: (Boolean) -> Unit,
+    onMenuLayoutChange: (FloatingMenuLayout) -> Unit,
     onNavigate: (WorkspaceTab) -> Unit,
     onOpenSettings: () -> Unit,
-    onToggleFullscreen: () -> Unit,
 ) {
     val density = LocalDensity.current
-    Surface(
-        modifier = Modifier
-            .align(Alignment.BottomEnd)
-            .offset(x = offsetX.dp, y = offsetY.dp)
-            .navigationBarsPadding()
-            .padding(6.dp),
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-        tonalElevation = 8.dp,
-        shadowElevation = 8.dp,
-    ) {
-        if (expanded) {
-            Row(
-                Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = { onNavigate(WorkspaceTab.CHAT) }) { Icon(Icons.Default.Chat, "Open chat") }
-                IconButton(onClick = { onNavigate(WorkspaceTab.FILES) }) { Icon(Icons.Default.Folder, "Open files") }
-                IconButton(onClick = { onNavigate(WorkspaceTab.EDITOR) }) { Icon(Icons.Default.Edit, "Open editor") }
-                IconButton(onClick = { onNavigate(WorkspaceTab.PREVIEW) }) { Icon(Icons.Default.Preview, "Open preview") }
-                IconButton(onClick = { onNavigate(WorkspaceTab.TERMINAL) }) { Icon(Icons.Default.Terminal, "Open terminal") }
-                IconButton(onClick = onOpenSettings) { Icon(Icons.Default.Settings, "Open editor settings") }
-                IconButton(onClick = onToggleFullscreen) { Icon(Icons.Default.Fullscreen, "Toggle fullscreen") }
-                IconButton(onClick = { onExpandedChange(false) }) { Icon(Icons.Default.Close, "Collapse") }
-            }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        var menuSize by remember { mutableStateOf(IntSize.Zero) }
+        val viewportWidthPx = constraints.maxWidth.toFloat()
+        val viewportHeightPx = constraints.maxHeight.toFloat()
+        val ballSizePx = with(density) { 46.dp.toPx() }
+        val ballLeftPx = (viewportWidthPx - ballSizePx + offsetX * density.density).coerceIn(0f, (viewportWidthPx - ballSizePx).coerceAtLeast(0f))
+        val ballTopPx = (viewportHeightPx - ballSizePx + offsetY * density.density).coerceIn(0f, (viewportHeightPx - ballSizePx).coerceAtLeast(0f))
+        val openRight = if (!expanded || menuSize.width == 0) {
+            ballLeftPx < viewportWidthPx / 2f
         } else {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clickable { onExpandedChange(true) }
-                    .pointerInput(Unit) {
-                        detectDragGestures { _, dragAmount ->
-                            onDrag(
-                                dragAmount.x / density.density,
-                                dragAmount.y / density.density,
-                            )
-                        }
-                    },
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Default.Menu, "Open workspace navigation", Modifier.size(18.dp), tint = PocketOrange) }
+            val rightSpace = viewportWidthPx - ballLeftPx
+            val leftSpace = ballLeftPx + ballSizePx
+            if (rightSpace >= menuSize.width) true else if (leftSpace >= menuSize.width) false else rightSpace >= leftSpace
+        }
+        val openDown = if (!expanded || menuSize.height == 0) {
+            ballTopPx < viewportHeightPx / 2f
+        } else {
+            val belowSpace = viewportHeightPx - ballTopPx
+            val aboveSpace = ballTopPx + ballSizePx
+            if (belowSpace >= menuSize.height) true else if (aboveSpace >= menuSize.height) false else belowSpace >= aboveSpace
+        }
+        val vertical = menuLayout == FloatingMenuLayout.VERTICAL
+        val alignment = when {
+            vertical && openDown && openRight -> Alignment.TopStart
+            vertical && openDown -> Alignment.TopEnd
+            vertical && openRight -> Alignment.BottomStart
+            vertical -> Alignment.BottomEnd
+            openRight -> Alignment.BottomStart
+            else -> Alignment.BottomEnd
+        }
+        val menuX = if (expanded && openRight) with(density) { ballLeftPx.toDp() } else offsetX.dp
+        val menuY = if (expanded && vertical && openDown) with(density) { ballTopPx.toDp() } else offsetY.dp
+        Surface(
+            modifier = Modifier
+                .align(alignment)
+                .offset(x = menuX, y = menuY)
+                .navigationBarsPadding()
+                .padding(6.dp)
+                .onSizeChanged { menuSize = it },
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+            tonalElevation = 8.dp,
+            shadowElevation = 8.dp,
+        ) {
+            if (expanded) {
+                val contentModifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                if (vertical) {
+                    Column(contentModifier, horizontalAlignment = Alignment.CenterHorizontally) {
+                        IconButton(onClick = { onNavigate(WorkspaceTab.CHAT) }) { Icon(Icons.Default.Chat, "Open chat") }
+                        IconButton(onClick = { onNavigate(WorkspaceTab.FILES) }) { Icon(Icons.Default.Folder, "Open files") }
+                        IconButton(onClick = { onNavigate(WorkspaceTab.EDITOR) }) { Icon(Icons.Default.Edit, "Open editor") }
+                        IconButton(onClick = { onNavigate(WorkspaceTab.PREVIEW) }) { Icon(Icons.Default.Preview, "Open preview") }
+                        IconButton(onClick = { onNavigate(WorkspaceTab.TERMINAL) }) { Icon(Icons.Default.Terminal, "Open terminal") }
+                        IconButton(onClick = onOpenSettings) { Icon(Icons.Default.Settings, "Open workspace settings") }
+                        IconButton(onClick = { onExpandedChange(false) }) { Icon(Icons.Default.Close, "Collapse") }
+                    }
+                } else {
+                    Row(contentModifier, verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { onNavigate(WorkspaceTab.CHAT) }) { Icon(Icons.Default.Chat, "Open chat") }
+                        IconButton(onClick = { onNavigate(WorkspaceTab.FILES) }) { Icon(Icons.Default.Folder, "Open files") }
+                        IconButton(onClick = { onNavigate(WorkspaceTab.EDITOR) }) { Icon(Icons.Default.Edit, "Open editor") }
+                        IconButton(onClick = { onNavigate(WorkspaceTab.PREVIEW) }) { Icon(Icons.Default.Preview, "Open preview") }
+                        IconButton(onClick = { onNavigate(WorkspaceTab.TERMINAL) }) { Icon(Icons.Default.Terminal, "Open terminal") }
+                        IconButton(onClick = onOpenSettings) { Icon(Icons.Default.Settings, "Open workspace settings") }
+                        IconButton(onClick = { onExpandedChange(false) }) { Icon(Icons.Default.Close, "Collapse") }
+                    }
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clickable { onExpandedChange(true) }
+                        .pointerInput(Unit) {
+                            detectDragGestures { _, dragAmount ->
+                                onDrag(
+                                    dragAmount.x / density.density,
+                                    dragAmount.y / density.density,
+                                )
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Default.Menu, "Open workspace navigation", Modifier.size(18.dp), tint = PocketOrange) }
+            }
         }
     }
 }

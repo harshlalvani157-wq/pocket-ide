@@ -19,3 +19,5 @@
 - Remove redundant workspace chrome only on Files instead of changing every section: the floating switcher replaces the Files bottom bar, while Chat, Editor, Terminal, and Preview retain their original navigation. Project build/history actions live in the modern files header menu.
 - Do not let asynchronous directory responses prune modern `expandedDirectories`; only explicit user collapse removes expansion state. This avoids first-tap and nested-folder races.
 - Keep destination icons semantically literal in the floating switcher: chat, folder, edit, preview, terminal, settings, and fullscreen. Use content descriptions even though the expanded control is icon-led.
+- Remove fullscreen from the floating menu because editor fullscreen remains available in the editor header. Use the gear sheet for horizontal/vertical menu preference and choose edge-aware opening direction automatically.
+- Keep project-level build/history actions beside the file search action, while leaving file edit/theme actions in their existing separate menu. Keep the open-file strip visible for one or more open files.

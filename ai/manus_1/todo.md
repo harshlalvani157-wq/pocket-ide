@@ -14,4 +14,4 @@ Focused static checks pass: `git diff --check`, strings XML parsing, and duplica
 
 ## Remaining follow-up
 
-Commit and push this correction, start the APK workflow, and inspect its result. On-device verification should confirm nested folder loading, final-row connector elbows, Files-only hidden chrome, restored Chat/Editor/Terminal/Preview bottom navigation, menu build/history actions, default-selected backup checkboxes, and recursive folder deselection.
+Build and inspect this follow-up. Do not push until explicitly requested. On-device verification should confirm nested folder loading, final-row connector elbows, adaptive floating-menu direction, no floating fullscreen action, Files-only hidden chrome, restored Chat/Editor/Terminal/Preview bottom navigation, file-header build/history actions, one-file open strip, default-selected backup checkboxes, and recursive folder deselection.

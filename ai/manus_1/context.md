@@ -22,6 +22,10 @@ Project Android build and chat-history actions are available from the three-dot 
 
 The modern tree no longer filters `expandedDirectories` when asynchronous file responses arrive. This prevents a child-directory load from invalidating the clicked folder state. Connector continuation is precomputed per visible tree and the final child still ends with a horizontal elbow at the row center.
 
+## Current follow-up pass
+
+The floating menu no longer includes fullscreen. It supports horizontal or vertical layout from the existing gear settings sheet and chooses its opening side and up/down direction from the ball position and measured available space. The file viewer always shows its open-files strip when at least one file is open, removes the duplicate filename title, and places project build/history actions beside the search action. The drawer no longer shows the duplicate Project Files title/icon or project menu. Directory loading now merges children into the latest state after IO completes, preventing concurrent nested loads from overwriting each other.
+
 ## Validation and Git state
 
-Focused static checks pass: `git diff --check`, XML parsing, and duplicate-resource checks. Local Gradle compilation remains unavailable because the sandbox has no Android SDK or `ANDROID_HOME`; GitHub Actions is authoritative. The workspace navigation pass is currently uncommitted and unpushed.
+Focused static checks pass: `git diff --check`, XML parsing, and duplicate-resource checks. Local Gradle compilation remains unavailable because the sandbox has no Android SDK or `ANDROID_HOME`; GitHub Actions is authoritative. This follow-up pass is currently uncommitted and unpushed.

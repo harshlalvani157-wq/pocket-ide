@@ -4298,20 +4298,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun loadProjectDirectory(relativePath: String) {
         val project = _state.value.activeProject ?: return
         viewModelScope.launch {
-            val (children, updatedEntries) = withContext(Dispatchers.IO) {
-                val loadedChildren = readWorkspaceDirectory(project, relativePath)
+            val children = withContext(Dispatchers.IO) { readWorkspaceDirectory(project, relativePath) }
+            if (_state.value.activeProject?.id != project.id) return@launch
+            _state.update { current ->
                 val prefix = relativePath.trim('/').let { if (it.isBlank()) "" else "$it/" }
-                val existingEntries = _state.value.workspaceFiles
-                val retained = existingEntries.filterNot { entry ->
+                val retained = current.workspaceFiles.filterNot { entry ->
                     entry.path.startsWith(prefix) && entry.path.removePrefix(prefix).let { !it.contains('/') }
                 }
-                val sorted = sortWorkspaceEntries((retained + loadedChildren).distinctBy { it.path }).map { entry ->
-                    if (entry.path == relativePath) entry.copy(childCount = loadedChildren.size) else entry
+                val updatedEntries = sortWorkspaceEntries((retained + children).distinctBy { it.path }).map { entry ->
+                    if (entry.path == relativePath) entry.copy(childCount = children.size) else entry
                 }
-                loadedChildren to sorted
+                current.copy(workspaceFiles = updatedEntries)
             }
-            if (_state.value.activeProject?.id != project.id) return@launch
-            _state.update { current -> current.copy(workspaceFiles = updatedEntries) }
             updateFolderMetadata(project, relativePath, children.size)
             loadMissingFolderCounts(project, children)
         }
