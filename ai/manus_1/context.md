@@ -32,4 +32,4 @@ Focused static checks pass: `git diff --check`, XML parsing, and duplicate-resou
 
 ## Floating-ball stability pass
 
-The supplied recording showed bottom-edge clipping, jumpy horizontal dragging, and brief disappearance during rapid movement. The local fix keeps the collapsed ball inside a 12dp safe margin, removes bottom-inset padding from the ball surface, and replaces the competing `clickable` plus drag detectors with one gesture path that opens only on a tap and moves only after an 8dp drag threshold. This pass is uncommitted and unpushed pending user approval.
+The supplied recording showed bottom-edge clipping, jumpy horizontal dragging, and brief disappearance during rapid movement. The local fix keeps the collapsed ball inside a 12dp safe margin, removes bottom-inset padding from the ball surface, and uses the standard Compose drag detector alongside the tap handler. The custom coroutine gesture loop was removed after the APK compiler step timed out twice. This correction is uncommitted and unpushed pending user approval.

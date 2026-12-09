@@ -50,9 +50,6 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.ui.input.pointer.consume
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.animation.core.tween
@@ -220,7 +217,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.awaitPointerEvent
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -9208,26 +9204,13 @@ private fun BoxScope.CodeServerFloatingBall(
                 Box(
                     modifier = Modifier
                         .size(34.dp)
+                        .clickable { onExpandedChange(true) }
                         .pointerInput(Unit) {
-                            awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false)
-                                var dragged = false
-                                var totalDistance = 0f
-                                while (true) {
-                                    val event = awaitPointerEvent()
-                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                    if (!change.pressed) {
-                                        if (!dragged) onExpandedChange(true)
-                                        break
-                                    }
-                                    val delta = change.position - change.previousPosition
-                                    totalDistance += delta.getDistance()
-                                    if (!dragged && totalDistance >= with(density) { 8.dp.toPx() }) dragged = true
-                                    if (dragged) {
-                                        change.consume()
-                                        onDrag(delta.x / density.density, delta.y / density.density)
-                                    }
-                                }
+                            detectDragGestures { _, dragAmount ->
+                                onDrag(
+                                    dragAmount.x / density.density,
+                                    dragAmount.y / density.density,
+                                )
                             }
                         },
                     contentAlignment = Alignment.Center,
