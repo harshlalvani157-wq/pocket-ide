@@ -14,6 +14,14 @@ The modern tree uses explicit `expandedDirectories` state. A folder opens on the
 
 Modern folder navigation is not gated by AI/build mutation guards. `loadProjectDirectory` merges against the latest workspace state after asynchronous reads so concurrent folder loads do not overwrite one another. Destructive file mutations remain guarded while work is active.
 
+## Workspace navigation pass
+
+The workspace no longer renders the large bottom tab bar. The project-name top bar is also hidden on the Files tab. Chat, Files, Editor, Preview, and Terminal remain reachable from the floating workspace switcher, whose icons now use direct destination symbols and accessible descriptions. The switcher keeps settings, fullscreen, drag, and collapse controls.
+
+Project Android build and chat-history actions are available from the three-dot menu in the modern Project Files drawer header. Their existing dashboard and chat dialog behavior is preserved.
+
+The modern tree no longer filters `expandedDirectories` when asynchronous file responses arrive. This prevents a child-directory load from invalidating the clicked folder state. Connector continuation is precomputed per visible tree and the final child still ends with a horizontal elbow at the row center.
+
 ## Validation and Git state
 
-Focused static checks pass: `git diff --check`, XML parsing, and duplicate-resource checks. Local Gradle compilation remains unavailable because the sandbox has no Android SDK or `ANDROID_HOME`; GitHub Actions is authoritative. The prior nested-tree correction was committed as `fd83a04`; this final connector/reload correction is pending commit and push.
+Focused static checks pass: `git diff --check`, XML parsing, and duplicate-resource checks. Local Gradle compilation remains unavailable because the sandbox has no Android SDK or `ANDROID_HOME`; GitHub Actions is authoritative. The workspace navigation pass is currently uncommitted and unpushed.

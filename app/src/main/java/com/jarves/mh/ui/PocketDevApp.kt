@@ -4791,7 +4791,7 @@ private fun WorkspaceScreen(
             .background(MaterialTheme.colorScheme.background)
             .padding(top = cameraSafeTop),
         topBar = {
-            if (!editorFullscreen) TopAppBar(
+            if (!editorFullscreen && selectedTab != WorkspaceTab.FILES) TopAppBar(
                 title = {
                     Column(Modifier.fillMaxWidth()) {
                         Text(
@@ -4818,41 +4818,10 @@ private fun WorkspaceScreen(
                 },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.tab_projects)) } },
                 actions = {
-                    if (isAndroidProject) {
-                        IconButton(
-                            onClick = { showAndroidBuild = true },
-                            enabled = !state.isRunning && !state.projectTerminalRunning,
-                        ) {
-                            if (state.androidBuildRunning) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                            else Icon(Icons.Default.PlayArrow, stringResource(R.string.ws_build_run_android))
-                        }
-                    }
-                    IconButton(onClick = { showChats = true }) { Icon(Icons.Default.History, stringResource(R.string.ws_project_chats)) }
                     if (state.isRunning) CircularProgressIndicator(Modifier.padding(12.dp).size(20.dp), strokeWidth = 2.dp)
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             )
-        },
-        bottomBar = {
-            if (!editorFullscreen && !keyboardVisible) NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                WorkspaceTab.entries.filter { it != WorkspaceTab.CHANGES }.forEach { tab ->
-                    NavigationBarItem(
-                        selected = selectedTab == tab,
-                        onClick = {
-                            selectedTab = tab
-                            if (tab == WorkspaceTab.FILES) onRefreshFiles()
-                            if (tab == WorkspaceTab.TERMINAL) onTerminalOpened()
-                        },
-                        icon = { Icon(tab.icon, stringResource(tab.labelRes)) },
-                        label = { Text(stringResource(tab.labelRes), fontSize = 10.sp) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.primary,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                            indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                        ),
-                    )
-                }
-            }
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(if (editorFullscreen) PaddingValues(0.dp) else padding)) {
@@ -4972,6 +4941,9 @@ private fun WorkspaceScreen(
                         pendingEntryCopy = Triple(entry.path, entry.isDirectory, name)
                         saveEntryLauncher.launch(name)
                     },
+                    onBuildAndroid = { showAndroidBuild = true },
+                    onShowChatHistory = { showChats = true },
+                    androidBuildEnabled = isAndroidProject && !state.isRunning && !state.projectTerminalRunning,
                 )
                 WorkspaceTab.TERMINAL -> TerminalScreen(
                     lines = state.projectTerminalLines,
@@ -6409,6 +6381,9 @@ private fun ModernFilesWorkspace(
     onDeleteEntry: (path: String) -> Unit,
     onUploadInto: (parentPath: String) -> Unit,
     onSaveEntry: (WorkspaceEntry, String) -> Unit,
+    onBuildAndroid: () -> Unit = {},
+    onShowChatHistory: () -> Unit = {},
+    androidBuildEnabled: Boolean = false,
 ) {
     var drawerOpen by rememberSaveable { mutableStateOf(false) }
     var actionTarget by remember { mutableStateOf<WorkspaceEntry?>(null) }
@@ -6417,6 +6392,7 @@ private fun ModernFilesWorkspace(
     var closeAllConfirmation by remember { mutableStateOf(false) }
     var saveTarget by remember { mutableStateOf<WorkspaceEntry?>(null) }
     var expandedDirectories by remember { mutableStateOf(emptySet<String>()) }
+    var projectMenuOpen by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
     val density = LocalDensity.current
     val drawerWidthPx = with(density) { 300.dp.toPx() }
@@ -6441,12 +6417,15 @@ private fun ModernFilesWorkspace(
         settleTargetPx = null
     }
 
-    LaunchedEffect(files.map { it.path }) {
-        val directories = files.filter { it.isDirectory }.map { it.path }.toSet()
-        expandedDirectories = expandedDirectories.filter { it in directories }.toSet()
-    }
     val visibleFiles = files.filter { entry ->
         entry.path.split('/').dropLast(1).all { it in expandedDirectories }
+    }
+    val connectorContinues = remember(visibleFiles) {
+        visibleFiles.mapIndexed { index, entry ->
+            BooleanArray(entry.depth) { level ->
+                visibleFiles.drop(index + 1).takeWhile { it.depth > level }.isNotEmpty()
+            }
+        }
     }
 
     Box(
@@ -6583,6 +6562,25 @@ private fun ModernFilesWorkspace(
                         Icon(Icons.Default.Folder, null, Modifier.size(19.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.project_files), Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Box {
+                            IconButton(onClick = { projectMenuOpen = true }, modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.Default.MoreVert, stringResource(R.string.ws_project_options), Modifier.size(20.dp))
+                            }
+                            DropdownMenu(expanded = projectMenuOpen, onDismissRequest = { projectMenuOpen = false }) {
+                                if (androidBuildEnabled) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.ws_build_run_android)) },
+                                        leadingIcon = { Icon(Icons.Default.Build, null) },
+                                        onClick = { projectMenuOpen = false; onBuildAndroid() },
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.ws_project_chats)) },
+                                    leadingIcon = { Icon(Icons.Default.History, null) },
+                                    onClick = { projectMenuOpen = false; onShowChatHistory() },
+                                )
+                            }
+                        }
                         IconButton(
                             onClick = { if (selectionMode) onCancelSelection() else onEnterSelection() },
                             modifier = Modifier.size(36.dp),
@@ -6697,9 +6695,7 @@ private fun ModernFilesWorkspace(
                                 ) {
                                     val guideColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)
                                     repeat(entry.depth) { level ->
-                                        val continues = visibleFiles.drop(visibleIndex + 1)
-                                            .takeWhile { it.depth > level }
-                                            .isNotEmpty()
+                                        val continues = connectorContinues[visibleIndex].getOrNull(level) == true
                                         Canvas(Modifier.width(16.dp).fillMaxHeight()) {
                                             val center = size.height / 2f
                                             val x = size.width / 2f
@@ -6984,6 +6980,9 @@ private fun FilesTab(
     onShareFile: (path: String) -> Unit = {},
     onSaveFileCopy: (path: String) -> Unit = {},
     onSaveEntry: (WorkspaceEntry, String) -> Unit = { _, _ -> },
+    onBuildAndroid: () -> Unit = {},
+    onShowChatHistory: () -> Unit = {},
+    androidBuildEnabled: Boolean = false,
 ) {
     var expandedDirectories by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var nameDialog by remember { mutableStateOf<FileNameDialog?>(null) }
@@ -7048,6 +7047,9 @@ private fun FilesTab(
             onDeleteEntry = onDeleteEntry,
             onUploadInto = onUploadInto,
             onSaveEntry = onSaveEntry,
+            onBuildAndroid = onBuildAndroid,
+            onShowChatHistory = onShowChatHistory,
+            androidBuildEnabled = androidBuildEnabled,
         )
         return
     }
@@ -9080,11 +9082,13 @@ private fun BoxScope.CodeServerFloatingBall(
                 Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = { onNavigate(WorkspaceTab.CHAT) }) { Icon(Icons.Default.Chat, "Chat") }
-                IconButton(onClick = { onNavigate(WorkspaceTab.FILES) }) { Icon(Icons.Default.Folder, "Files") }
-                IconButton(onClick = { onNavigate(WorkspaceTab.TERMINAL) }) { Icon(Icons.Default.Terminal, "Terminal") }
-                IconButton(onClick = onOpenSettings) { Icon(Icons.Default.Settings, "Code Server settings") }
-                IconButton(onClick = onToggleFullscreen) { Icon(Icons.Default.FullscreenExit, "Exit fullscreen") }
+                IconButton(onClick = { onNavigate(WorkspaceTab.CHAT) }) { Icon(Icons.Default.Chat, "Open chat") }
+                IconButton(onClick = { onNavigate(WorkspaceTab.FILES) }) { Icon(Icons.Default.Folder, "Open files") }
+                IconButton(onClick = { onNavigate(WorkspaceTab.EDITOR) }) { Icon(Icons.Default.Edit, "Open editor") }
+                IconButton(onClick = { onNavigate(WorkspaceTab.PREVIEW) }) { Icon(Icons.Default.Preview, "Open preview") }
+                IconButton(onClick = { onNavigate(WorkspaceTab.TERMINAL) }) { Icon(Icons.Default.Terminal, "Open terminal") }
+                IconButton(onClick = onOpenSettings) { Icon(Icons.Default.Settings, "Open editor settings") }
+                IconButton(onClick = onToggleFullscreen) { Icon(Icons.Default.Fullscreen, "Toggle fullscreen") }
                 IconButton(onClick = { onExpandedChange(false) }) { Icon(Icons.Default.Close, "Collapse") }
             }
         } else {
@@ -9101,7 +9105,7 @@ private fun BoxScope.CodeServerFloatingBall(
                         }
                     },
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Default.Code, "Open Code Server controls", Modifier.size(18.dp), tint = PocketOrange) }
+            ) { Icon(Icons.Default.Menu, "Open workspace navigation", Modifier.size(18.dp), tint = PocketOrange) }
         }
     }
 }
