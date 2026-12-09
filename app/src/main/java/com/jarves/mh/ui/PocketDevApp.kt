@@ -201,6 +201,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -9129,6 +9130,8 @@ private fun BoxScope.CodeServerFloatingBall(
 ) {
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        val currentOffsetX by rememberUpdatedState(offsetX)
+        val currentOffsetY by rememberUpdatedState(offsetY)
         var menuSize by remember { mutableStateOf(IntSize.Zero) }
         val viewportWidthPx = constraints.maxWidth.toFloat()
         val viewportHeightPx = constraints.maxHeight.toFloat()
@@ -9208,12 +9211,19 @@ private fun BoxScope.CodeServerFloatingBall(
                         .size(34.dp)
                         .clickable { onExpandedChange(true) }
                         .pointerInput(Unit) {
-                            detectDragGestures { _, dragAmount ->
-                                onDrag(
-                                    (offsetX + dragAmount.x / density.density).coerceIn(minimumOffsetX, 0f),
-                                    (offsetY + dragAmount.y / density.density).coerceIn(minimumOffsetY, 0f),
-                                )
-                            }
+                            var dragX = 0f
+                            var dragY = 0f
+                            detectDragGestures(
+                                onDragStart = {
+                                    dragX = currentOffsetX
+                                    dragY = currentOffsetY
+                                },
+                                onDrag = { _, dragAmount ->
+                                    dragX = (dragX + dragAmount.x / density.density).coerceIn(minimumOffsetX, 0f)
+                                    dragY = (dragY + dragAmount.y / density.density).coerceIn(minimumOffsetY, 0f)
+                                    onDrag(dragX, dragY)
+                                },
+                            )
                         },
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.Default.Menu, "Open workspace navigation", Modifier.size(18.dp), tint = PocketOrange) }
