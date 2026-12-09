@@ -407,29 +407,17 @@ This project is licensed under the [MIT License](LICENSE). Third-party runtime b
 
 
 # TO DO FOR POCKET IDE 
-
-1) SOLVE THE BUG OF THE CODE SERVER SHARED CODEBASE OF MULTI WORKSPACE OR PROJECT'S NOT LOADING 
-
-2) ADD THE CODE SERVER RUNNING IN BACKGROUND 
-
-3) MULTI SESSION OF CODE SERVER RUNNING AT A TIME 
+ 
 
 4) NOTIFICATION OF THIS APP LIKE X11 TO CONTROL THE  APP 
 
 
-5) ADD THE FULLSCREEN MODE FOR CODE SERVER 
 
-
-6)ADD THE NAVIGATION SYS TO EXIT THE FULLSCREEN MODE OF THE CODE SERVER 
+ 
 
 7) TRY TO REMOVE THE LIMITATIONS OF UBUNTU TRRMINAL 
 
-8) CHANGE LOGO OF THE MY APP
 
-
-9) updates readme
-
-10) to add auto draft for chat with ai
 
 11) when I try to upload the file from local storage it has got the 100mb limit increase it
 
@@ -451,8 +439,6 @@ but I want the terminal like the stomach only with the extra keys laying down at
 16 ) to add git clint like the Android code studio app has 
 
 
-17 ) to make app like antigem it's fucking good app ide for Android so just like that app my app will also have the ADB so ai gents can automated task but risky and 
-
 18 ) Android devlopment environment install which will give more perfect power for ai agents to build instead of thinking for ai that what does app has and what gradle etc need just install the  Android dev environment and done 
 
 19 ) native rea environment installtion support and using tips 
@@ -469,7 +455,6 @@ but I want the terminal like the stomach only with the extra keys laying down at
 
 25 ) coding agents can make child agents for more taks capability if possible 
 
-26 ) countinue without ai , 
 
 27 ) split two file view mode ,
 
@@ -480,3 +465,5 @@ but I want the terminal like the stomach only with the extra keys laying down at
 30 ) when ai is working or build ir running drawer card isn't getting open etc 
 
 31 ) to add automatically detects that dependency in project aaks to add or update it just like android code studio has 
+
+32) when there will git clint ai will ask user in card ui ux that allow to push allow once always allow don't ask again cancel with this three options 
