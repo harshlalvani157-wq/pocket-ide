@@ -22,3 +22,4 @@
 - Remove fullscreen from the floating menu because editor fullscreen remains available in the editor header. Use the gear sheet for horizontal/vertical menu preference and choose edge-aware opening direction automatically.
 - Keep project-level build/history actions beside the file search action, while leaving file edit/theme actions in their existing separate menu. Keep the open-file strip visible for one or more open files.
 - Keep the floating ball inside a safe inset instead of relying on navigation-bar padding in the fullscreen workspace. Prefer the standard Compose drag detector for this small control; avoid a custom coroutine gesture loop because it caused repeated APK compile-step timeouts.
+- Compute floating-ball drag limits from the live viewport rather than fixed dp constants. Pass absolute clamped positions from the ball so both the editor-hosted and workspace-hosted ball use the same screen-sized bounds.

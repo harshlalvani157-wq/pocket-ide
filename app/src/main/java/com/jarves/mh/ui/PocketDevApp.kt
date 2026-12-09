@@ -5045,9 +5045,9 @@ private fun WorkspaceScreen(
                     floatingMenuLayout = floatingMenuLayout,
                     floatingOffsetX = floatingOffsetX,
                     floatingOffsetY = floatingOffsetY,
-                    onFloatingDrag = { dx, dy ->
-                        floatingOffsetX = (floatingOffsetX + dx).coerceIn(-290f, 0f)
-                        floatingOffsetY = (floatingOffsetY + dy).coerceIn(-540f, 0f)
+                    onFloatingDrag = { nextX, nextY ->
+                        floatingOffsetX = nextX
+                        floatingOffsetY = nextY
                     },
                     onFloatingExpandedChange = { floatingExpanded = it },
                     onNavigate = { tab ->
@@ -5066,8 +5066,8 @@ private fun WorkspaceScreen(
                 offsetX = floatingOffsetX,
                 offsetY = floatingOffsetY,
                 onDrag = { dx, dy ->
-                    floatingOffsetX = (floatingOffsetX + dx).coerceIn(-290f, 0f)
-                    floatingOffsetY = (floatingOffsetY + dy).coerceIn(-540f, 0f)
+                    floatingOffsetX = dx
+                    floatingOffsetY = dy
                 },
                 onExpandedChange = { floatingExpanded = it },
                 onNavigate = { tab ->
@@ -9138,6 +9138,8 @@ private fun BoxScope.CodeServerFloatingBall(
             .coerceIn(safeMarginPx, (viewportWidthPx - ballSizePx - safeMarginPx).coerceAtLeast(safeMarginPx))
         val ballTopPx = (viewportHeightPx - ballSizePx - safeMarginPx + offsetY * density.density)
             .coerceIn(safeMarginPx, (viewportHeightPx - ballSizePx - safeMarginPx).coerceAtLeast(safeMarginPx))
+        val minimumOffsetX = -((viewportWidthPx - ballSizePx - safeMarginPx * 2f).coerceAtLeast(0f) / density.density)
+        val minimumOffsetY = -((viewportHeightPx - ballSizePx - safeMarginPx * 2f).coerceAtLeast(0f) / density.density)
         val openRight = if (!expanded || menuSize.width == 0) {
             ballLeftPx < viewportWidthPx / 2f
         } else {
@@ -9208,8 +9210,8 @@ private fun BoxScope.CodeServerFloatingBall(
                         .pointerInput(Unit) {
                             detectDragGestures { _, dragAmount ->
                                 onDrag(
-                                    dragAmount.x / density.density,
-                                    dragAmount.y / density.density,
+                                    (offsetX + dragAmount.x / density.density).coerceIn(minimumOffsetX, 0f),
+                                    (offsetY + dragAmount.y / density.density).coerceIn(minimumOffsetY, 0f),
                                 )
                             }
                         },

@@ -33,3 +33,5 @@ Focused static checks pass: `git diff --check`, XML parsing, and duplicate-resou
 ## Floating-ball stability pass
 
 The supplied recording showed bottom-edge clipping, jumpy horizontal dragging, and brief disappearance during rapid movement. The local fix keeps the collapsed ball inside a 12dp safe margin, removes bottom-inset padding from the ball surface, and uses the standard Compose drag detector alongside the tap handler. The custom coroutine gesture loop was removed after the APK compiler step timed out twice. This correction is uncommitted and unpushed pending user approval.
+
+The next recording showed the ball stopping before the top because parent state still used fixed `x=-290dp` and `y=-540dp` limits. The follow-up changes the drag callback to pass absolute positions and calculates minimum offsets from the actual `BoxWithConstraints` viewport, ball size, density, and safe margin. This viewport-aware correction is also uncommitted and unpushed.
