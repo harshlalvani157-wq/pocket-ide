@@ -26,6 +26,7 @@ jobs:
   build:
     name: Build Android APK
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - name: Checkout Repository
@@ -114,8 +115,8 @@ jobs:
               ;;
           esac
 
-          echo "Executing: ./gradlew $TASK --stacktrace"
-          ./gradlew $TASK --stacktrace
+          echo "Executing: ./gradlew $TASK --no-daemon --max-workers=2 --console=plain --stacktrace"
+          ./gradlew $TASK --no-daemon --max-workers=2 --console=plain --stacktrace
 
       - name: Upload Compiled APKs
         uses: actions/upload-artifact@v4
