@@ -50,6 +50,9 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.consume
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.animation.core.tween
@@ -217,6 +220,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.awaitPointerEvent
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -9133,8 +9137,11 @@ private fun BoxScope.CodeServerFloatingBall(
         val viewportWidthPx = constraints.maxWidth.toFloat()
         val viewportHeightPx = constraints.maxHeight.toFloat()
         val ballSizePx = with(density) { 46.dp.toPx() }
-        val ballLeftPx = (viewportWidthPx - ballSizePx + offsetX * density.density).coerceIn(0f, (viewportWidthPx - ballSizePx).coerceAtLeast(0f))
-        val ballTopPx = (viewportHeightPx - ballSizePx + offsetY * density.density).coerceIn(0f, (viewportHeightPx - ballSizePx).coerceAtLeast(0f))
+        val safeMarginPx = with(density) { 12.dp.toPx() }
+        val ballLeftPx = (viewportWidthPx - ballSizePx - safeMarginPx + offsetX * density.density)
+            .coerceIn(safeMarginPx, (viewportWidthPx - ballSizePx - safeMarginPx).coerceAtLeast(safeMarginPx))
+        val ballTopPx = (viewportHeightPx - ballSizePx - safeMarginPx + offsetY * density.density)
+            .coerceIn(safeMarginPx, (viewportHeightPx - ballSizePx - safeMarginPx).coerceAtLeast(safeMarginPx))
         val openRight = if (!expanded || menuSize.width == 0) {
             ballLeftPx < viewportWidthPx / 2f
         } else {
@@ -9162,9 +9169,11 @@ private fun BoxScope.CodeServerFloatingBall(
         val menuY = if (expanded && vertical && openDown) with(density) { ballTopPx.toDp() } else offsetY.dp
         Surface(
             modifier = Modifier
-                .align(alignment)
-                .offset(x = menuX, y = menuY)
-                .navigationBarsPadding()
+                .align(if (expanded) alignment else Alignment.TopStart)
+                .offset(
+                    x = if (expanded) menuX else with(density) { ballLeftPx.toDp() },
+                    y = if (expanded) menuY else with(density) { ballTopPx.toDp() },
+                )
                 .padding(6.dp)
                 .onSizeChanged { menuSize = it },
             shape = RoundedCornerShape(28.dp),
@@ -9199,13 +9208,26 @@ private fun BoxScope.CodeServerFloatingBall(
                 Box(
                     modifier = Modifier
                         .size(34.dp)
-                        .clickable { onExpandedChange(true) }
                         .pointerInput(Unit) {
-                            detectDragGestures { _, dragAmount ->
-                                onDrag(
-                                    dragAmount.x / density.density,
-                                    dragAmount.y / density.density,
-                                )
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                var dragged = false
+                                var totalDistance = 0f
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!change.pressed) {
+                                        if (!dragged) onExpandedChange(true)
+                                        break
+                                    }
+                                    val delta = change.position - change.previousPosition
+                                    totalDistance += delta.getDistance()
+                                    if (!dragged && totalDistance >= with(density) { 8.dp.toPx() }) dragged = true
+                                    if (dragged) {
+                                        change.consume()
+                                        onDrag(delta.x / density.density, delta.y / density.density)
+                                    }
+                                }
                             }
                         },
                     contentAlignment = Alignment.Center,

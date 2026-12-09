@@ -15,3 +15,5 @@ Focused static checks pass: `git diff --check`, strings XML parsing, duplicate s
 ## Remaining follow-up
 
 The follow-up was committed and pushed after explicit user authorization. On-device verification should confirm nested folder loading, final-row connector elbows, adaptive floating-menu direction, persisted orientation, no floating fullscreen action, Files-only hidden chrome, restored Chat/Editor/Terminal/Preview bottom navigation, file-header build/history actions, one-file open strip, default-selected backup checkboxes, and recursive folder deselection.
+
+The floating-ball stability pass is local and uncommitted. On-device verification should focus on rapid horizontal and vertical dragging, bottom-edge visibility, tap opening without accidental expansion during drag, and menu stability after repeated open/close cycles.

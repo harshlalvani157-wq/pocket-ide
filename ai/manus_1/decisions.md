@@ -21,3 +21,4 @@
 - Keep destination icons semantically literal in the floating switcher: chat, folder, edit, preview, terminal, settings, and collapse. Use content descriptions even though the expanded control is icon-led.
 - Remove fullscreen from the floating menu because editor fullscreen remains available in the editor header. Use the gear sheet for horizontal/vertical menu preference and choose edge-aware opening direction automatically.
 - Keep project-level build/history actions beside the file search action, while leaving file edit/theme actions in their existing separate menu. Keep the open-file strip visible for one or more open files.
+- Keep the floating ball inside a safe inset instead of relying on navigation-bar padding in the fullscreen workspace. Use one tap-or-drag gesture path with a touch threshold so a drag cannot accidentally open the menu and make the ball appear to disappear.
