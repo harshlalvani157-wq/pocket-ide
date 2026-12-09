@@ -4,7 +4,7 @@
 
 - Keep Android/Kotlin/Compose as the host stack and use `MainViewModel` plus `StateFlow` for shared application state.
 - Keep workspace path validation, artifact verification, cancellation, and existing Android installer/build abstractions in place.
-- Do not push or commit feature work automatically; this task is an explicit exception because the user directly asked to push.
+- Do not push or commit feature work automatically. The latest follow-up pass remains local until the user explicitly asks.
 
 ## Manus 1 session decisions
 
@@ -16,8 +16,8 @@
 - Reuse `ExportSelection` for the modern drawer rather than creating a second backup-selection model. Its default-included state makes all files and folders selected when backup mode starts, and directory overrides recursively include or exclude descendants.
 - Keep folder navigation independent from `fileOpsEnabled`; only mutation actions remain disabled during AI, terminal, build, or export work.
 - Store each retained APK under its build ID directory so the sanitized custom filename can remain visible exactly in history without filename collisions. Legacy history JSON omits the new description field safely via `optString`.
-- Remove redundant workspace chrome only on Files instead of changing every section: the floating switcher replaces the Files bottom bar, while Chat, Editor, Terminal, and Preview retain their original navigation. Project build/history actions live in the modern files header menu.
+- Remove redundant workspace chrome only on Files instead of changing every section: the floating switcher replaces the Files bottom bar, while Chat, Editor, Terminal, and Preview retain their original navigation. Project build/history actions are separate visible buttons beside Search in the file viewer header.
 - Do not let asynchronous directory responses prune modern `expandedDirectories`; only explicit user collapse removes expansion state. This avoids first-tap and nested-folder races.
-- Keep destination icons semantically literal in the floating switcher: chat, folder, edit, preview, terminal, settings, and fullscreen. Use content descriptions even though the expanded control is icon-led.
+- Keep destination icons semantically literal in the floating switcher: chat, folder, edit, preview, terminal, settings, and collapse. Use content descriptions even though the expanded control is icon-led.
 - Remove fullscreen from the floating menu because editor fullscreen remains available in the editor header. Use the gear sheet for horizontal/vertical menu preference and choose edge-aware opening direction automatically.
 - Keep project-level build/history actions beside the file search action, while leaving file edit/theme actions in their existing separate menu. Keep the open-file strip visible for one or more open files.

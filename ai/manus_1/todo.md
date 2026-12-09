@@ -10,8 +10,8 @@ The modern tree opens and closes nested folders on deterministic single taps. Re
 
 ## Validation
 
-Focused static checks pass: `git diff --check`, strings XML parsing, and duplicate string detection. Local Gradle compilation cannot run because the sandbox lacks the Android SDK and `ANDROID_HOME`; GitHub Actions remains authoritative.
+Focused static checks pass: `git diff --check`, strings XML parsing, duplicate string detection, and Material icon dependency verification. Local Gradle compilation cannot run because the sandbox lacks the Android SDK and `ANDROID_HOME`; GitHub Actions remains authoritative.
 
 ## Remaining follow-up
 
-Build and inspect this follow-up. Do not push until explicitly requested. On-device verification should confirm nested folder loading, final-row connector elbows, adaptive floating-menu direction, no floating fullscreen action, Files-only hidden chrome, restored Chat/Editor/Terminal/Preview bottom navigation, file-header build/history actions, one-file open strip, default-selected backup checkboxes, and recursive folder deselection.
+Build and inspect this follow-up. Do not commit or push until explicitly requested. On-device verification should confirm nested folder loading, final-row connector elbows, adaptive floating-menu direction, persisted orientation, no floating fullscreen action, Files-only hidden chrome, restored Chat/Editor/Terminal/Preview bottom navigation, file-header build/history actions, one-file open strip, default-selected backup checkboxes, and recursive folder deselection.

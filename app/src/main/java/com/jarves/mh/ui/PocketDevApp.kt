@@ -4541,15 +4541,28 @@ private fun WorkspaceScreen(
     onSetAntigravityEffort: (String) -> Unit = {},
     onRefreshAntigravityModels: () -> Unit = {},
 ) {
+    val context = LocalContext.current
+    val savedFloatingMenuLayout = remember(context) {
+        runCatching {
+            FloatingMenuLayout.valueOf(
+                context.getSharedPreferences("pocket_preferences", Context.MODE_PRIVATE)
+                    .getString("floating_menu_layout", FloatingMenuLayout.HORIZONTAL.name).orEmpty(),
+            )
+        }.getOrDefault(FloatingMenuLayout.HORIZONTAL)
+    }
     var editorFullscreen by rememberSaveable { mutableStateOf(false) }
     var modernFilesMode by rememberSaveable { mutableStateOf(true) }
     var floatingExpanded by rememberSaveable { mutableStateOf(false) }
-    var floatingMenuLayout by rememberSaveable { mutableStateOf(FloatingMenuLayout.HORIZONTAL) }
+    var floatingMenuLayout by rememberSaveable { mutableStateOf(savedFloatingMenuLayout) }
     var showDisplaySettings by rememberSaveable { mutableStateOf(false) }
     var floatingOffsetX by rememberSaveable { mutableFloatStateOf(0f) }
     var floatingOffsetY by rememberSaveable { mutableFloatStateOf(0f) }
     val codeServerScale = state.codeServerUiScale
     val windowView = LocalView.current
+    LaunchedEffect(floatingMenuLayout) {
+        context.getSharedPreferences("pocket_preferences", Context.MODE_PRIVATE)
+            .edit().putString("floating_menu_layout", floatingMenuLayout.name).apply()
+    }
     DisposableEffect(windowView) {
         val window = (windowView.context as? Activity)?.window
         val controller = window?.let { WindowCompat.getInsetsController(it, windowView) }
@@ -4568,7 +4581,6 @@ private fun WorkspaceScreen(
     BackHandler {
         if (editorFullscreen) editorFullscreen = false else onBack()
     }
-    val context = LocalContext.current
     val isAndroidProject = state.androidProjectDetected
     val density = LocalDensity.current
     val rootInsets = ViewCompat.getRootWindowInsets(windowView)
@@ -5034,11 +5046,10 @@ private fun WorkspaceScreen(
                     floatingOffsetX = floatingOffsetX,
                     floatingOffsetY = floatingOffsetY,
                     onFloatingDrag = { dx, dy ->
-                        floatingOffsetX = (floatingOffsetX + dx).coerceIn(-320f, 0f)
-                        floatingOffsetY = (floatingOffsetY + dy).coerceIn(-1400f, 0f)
+                        floatingOffsetX = (floatingOffsetX + dx).coerceIn(-290f, 0f)
+                        floatingOffsetY = (floatingOffsetY + dy).coerceIn(-540f, 0f)
                     },
                     onFloatingExpandedChange = { floatingExpanded = it },
-                    onFloatingMenuLayoutChange = { floatingMenuLayout = it },
                     onNavigate = { tab ->
                         editorFullscreen = tab == WorkspaceTab.EDITOR && state.codeServerRunning
                         selectedTab = tab
@@ -5055,11 +5066,10 @@ private fun WorkspaceScreen(
                 offsetX = floatingOffsetX,
                 offsetY = floatingOffsetY,
                 onDrag = { dx, dy ->
-                    floatingOffsetX = (floatingOffsetX + dx).coerceIn(-320f, 0f)
-                    floatingOffsetY = (floatingOffsetY + dy).coerceIn(-1400f, 0f)
+                    floatingOffsetX = (floatingOffsetX + dx).coerceIn(-290f, 0f)
+                    floatingOffsetY = (floatingOffsetY + dy).coerceIn(-540f, 0f)
                 },
                 onExpandedChange = { floatingExpanded = it },
-                onMenuLayoutChange = { floatingMenuLayout = it },
                 onNavigate = { tab ->
                     editorFullscreen = tab == WorkspaceTab.EDITOR && state.codeServerRunning
                     selectedTab = tab
@@ -5899,7 +5909,6 @@ private fun FileViewerScreen(
     var showFind by remember { mutableStateOf(false) }
     var showEditorPalette by remember { mutableStateOf(false) }
     var showFileActions by remember { mutableStateOf(false) }
-    var showProjectActions by remember { mutableStateOf(false) }
     var editorPalette by rememberSaveable {
         mutableStateOf(
             runCatching {
@@ -6017,27 +6026,13 @@ private fun FileViewerScreen(
                     }
                 },
                 actions = {
-                    Box {
-                        IconButton(onClick = { showProjectActions = true }) {
-                            Icon(Icons.Default.MoreVert, stringResource(R.string.ws_project_options))
+                    if (androidBuildEnabled) {
+                        IconButton(onClick = onBuildAndroid) {
+                            Icon(Icons.Default.Build, stringResource(R.string.ws_build_run_android))
                         }
-                        DropdownMenu(
-                            expanded = showProjectActions,
-                            onDismissRequest = { showProjectActions = false },
-                        ) {
-                            if (androidBuildEnabled) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.ws_build_run_android)) },
-                                    leadingIcon = { Icon(Icons.Default.Build, null) },
-                                    onClick = { showProjectActions = false; onBuildAndroid() },
-                                )
-                            }
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.ws_project_chats)) },
-                                leadingIcon = { Icon(Icons.Default.History, null) },
-                                onClick = { showProjectActions = false; onShowChatHistory() },
-                            )
-                        }
+                    }
+                    IconButton(onClick = onShowChatHistory) {
+                        Icon(Icons.Default.History, stringResource(R.string.ws_project_chats))
                     }
                     if (file.content != null) {
                         IconButton(onClick = { showFind = !showFind }) {
@@ -6486,13 +6481,21 @@ private fun ModernFilesWorkspace(
         settleTargetPx = null
     }
 
+    fun cleanTreePath(path: String): String = path.trim('/').replace("//", "/")
+    val expandedTreePaths = remember(expandedDirectories) { expandedDirectories.map(::cleanTreePath).toSet() }
     val visibleFiles = files.filter { entry ->
-        entry.path.split('/').dropLast(1).all { it in expandedDirectories }
+        val segments = cleanTreePath(entry.path).split('/').filter { it.isNotBlank() }
+        segments.dropLast(1).mapIndexed { index, _ -> segments.take(index + 1).joinToString("/") }
+            .all { it in expandedTreePaths }
     }
+    val treePathParts = visibleFiles.map { cleanTreePath(it.path).split('/').filter(String::isNotBlank) }
     val connectorContinues = remember(visibleFiles) {
         visibleFiles.mapIndexed { index, entry ->
-            BooleanArray(entry.depth) { level ->
-                visibleFiles.drop(index + 1).takeWhile { it.depth > level }.isNotEmpty()
+            BooleanArray(treePathParts[index].lastIndex) { level ->
+                val ancestor = treePathParts[index].take(level + 1)
+                treePathParts.drop(index + 1).any { later ->
+                    later.size > level && later.take(level + 1) == ancestor
+                }
             }
         }
     }
@@ -6721,18 +6724,21 @@ private fun ModernFilesWorkspace(
                     } else {
                         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 6.dp)) {
                             itemsIndexed(visibleFiles, key = { _, entry -> entry.path }) { visibleIndex, entry ->
+                                val entryDepth = treePathParts[visibleIndex].lastIndex
                                 Row(
                                     Modifier.fillMaxWidth().combinedClickable(
                                         onClick = {
                                             if (selectionMode && !entry.isDirectory) {
                                                 onToggleSelection(entry)
                                             } else if (entry.isDirectory) {
-                                                // childCount is populated asynchronously and does not mean the
-                                                // directory's rows have been loaded into this tree yet.
-                                                if (entry.path in expandedDirectories) {
-                                                    expandedDirectories = expandedDirectories - entry.path
+                                                val treePath = cleanTreePath(entry.path)
+                                                if (treePath in expandedTreePaths) {
+                                                    expandedDirectories = expandedDirectories.filterNot {
+                                                        val expandedPath = cleanTreePath(it)
+                                                        expandedPath == treePath || expandedPath.startsWith("$treePath/")
+                                                    }.toSet()
                                                 } else {
-                                                    expandedDirectories = expandedDirectories + entry.path
+                                                    expandedDirectories = expandedDirectories + treePath
                                                     onLoadDirectory(entry.path)
                                                 }
                                             } else {
@@ -6745,7 +6751,7 @@ private fun ModernFilesWorkspace(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     val guideColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)
-                                    repeat(entry.depth) { level ->
+                                    repeat(entryDepth) { level ->
                                         val continues = connectorContinues[visibleIndex].getOrNull(level) == true
                                         Canvas(Modifier.width(16.dp).fillMaxHeight()) {
                                             val center = size.height / 2f
@@ -6854,7 +6860,11 @@ private fun ModernFilesWorkspace(
                             leadingIcon = { Icon(Icons.Default.KeyboardArrowUp, null) },
                             onClick = {
                                 actionTarget = null
-                                expandedDirectories = expandedDirectories - entry.path
+                                val treePath = cleanTreePath(entry.path)
+                                expandedDirectories = expandedDirectories.filterNot {
+                                    val expandedPath = cleanTreePath(it)
+                                    expandedPath == treePath || expandedPath.startsWith("$treePath/")
+                                }.toSet()
                             },
                         )
                     } else {
@@ -8714,7 +8724,6 @@ private fun CodeServerTab(
     floatingOffsetY: Float,
     onFloatingDrag: (Float, Float) -> Unit,
     onFloatingExpandedChange: (Boolean) -> Unit,
-    onFloatingMenuLayoutChange: (FloatingMenuLayout) -> Unit,
     onNavigate: (WorkspaceTab) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
@@ -9073,7 +9082,6 @@ private fun CodeServerTab(
                     offsetY = floatingOffsetY,
                     onDrag = onFloatingDrag,
                     onExpandedChange = onFloatingExpandedChange,
-                    onMenuLayoutChange = onFloatingMenuLayoutChange,
                     onNavigate = onNavigate,
                     onOpenSettings = onOpenSettings,
                 )
@@ -9116,7 +9124,6 @@ private fun BoxScope.CodeServerFloatingBall(
     offsetY: Float,
     onDrag: (Float, Float) -> Unit,
     onExpandedChange: (Boolean) -> Unit,
-    onMenuLayoutChange: (FloatingMenuLayout) -> Unit,
     onNavigate: (WorkspaceTab) -> Unit,
     onOpenSettings: () -> Unit,
 ) {

@@ -18,13 +18,13 @@ Modern folder navigation is not gated by AI/build mutation guards. `loadProjectD
 
 The large bottom tab bar is hidden only on the Files tab. Chat, Editor, Terminal, Preview, and the other non-Files sections retain the original bottom navigation. The project-name top bar is also hidden only on Files. The floating workspace switcher uses direct destination symbols and accessible descriptions, and keeps settings, fullscreen, drag, and collapse controls.
 
-Project Android build and chat-history actions are available from the three-dot menu in the modern Project Files drawer header. Their existing dashboard and chat dialog behavior is preserved.
+Project Android build and chat-history actions are visible as separate buttons beside Search in the file viewer header. Their existing dashboard and chat dialog behavior is preserved.
 
-The modern tree no longer filters `expandedDirectories` when asynchronous file responses arrive. This prevents a child-directory load from invalidating the clicked folder state. Connector continuation is precomputed per visible tree and the final child still ends with a horizontal elbow at the row center.
+The modern tree no longer filters `expandedDirectories` when asynchronous file responses arrive. This prevents a child-directory load from invalidating the clicked folder state. Connector continuation and connector depth use normalized visible path segments, and the final child still ends with a horizontal elbow at the row center.
 
 ## Current follow-up pass
 
-The floating menu no longer includes fullscreen. It supports horizontal or vertical layout from the existing gear settings sheet and chooses its opening side and up/down direction from the ball position and measured available space. The file viewer always shows its open-files strip when at least one file is open, removes the duplicate filename title, and places project build/history actions beside the search action. The drawer no longer shows the duplicate Project Files title/icon or project menu. Directory loading now merges children into the latest state after IO completes, preventing concurrent nested loads from overwriting each other.
+The floating menu no longer includes fullscreen. It supports horizontal or vertical layout from the existing gear settings sheet, persists that preference in `pocket_preferences`, clamps drag offsets to keep the ball reachable, and chooses its opening side and up/down direction from the ball position and measured available space. The file viewer always shows its open-files strip when at least one file is open, removes the duplicate filename title, and places project build/history actions beside the search action. The drawer no longer shows the duplicate Project Files title/icon or project menu. Directory loading now merges children into the latest state after IO completes, preventing concurrent nested loads from overwriting each other.
 
 ## Validation and Git state
 
