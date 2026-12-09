@@ -478,3 +478,5 @@ but I want the terminal like the stomach only with the extra keys laying down at
 29 ) inn landscape modes app's ui ux which is not usefukl uses too space so you know what to do for that  and also improve ui ux means re disgn it 
 
 30 ) when ai is working or build ir running drawer card isn't getting open etc 
+
+31 ) to add automatically detects that dependency in project aaks to add or update it just like android code studio has 
