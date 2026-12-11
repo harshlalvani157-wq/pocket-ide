@@ -346,7 +346,7 @@ private fun PocketAnimatedNavigationBar(
         modifier = Modifier
             .fillMaxWidth()
             .height(72.dp)
-            .background(MaterialTheme.colorScheme.surface),
+            .background(MaterialTheme.colorScheme.background),
     ) {
         val itemWidth = maxWidth / items.size.toFloat()
         val indicatorWidth = itemWidth * 0.72f
@@ -2645,7 +2645,12 @@ private fun RootScreenHost(
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            when (screen) {
+            androidx.compose.animation.Crossfade(
+                targetState = screen,
+                animationSpec = tween(durationMillis = 180),
+                label = "root section transition",
+            ) { currentScreen ->
+            when (currentScreen) {
                 RootScreen.PROJECTS -> ProjectsScreen(
                     state = state,
                     listState = projectsListState,
@@ -2728,6 +2733,7 @@ private fun RootScreenHost(
                     onClearRuntimeCache = viewModel::clearDeveloperRuntimeCache,
                     onInstallAppUpdate = viewModel::installAppUpdate,
                 )
+            }
             }
         }
     }
@@ -4950,7 +4956,12 @@ private fun WorkspaceScreen(
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(if (editorFullscreen) PaddingValues(0.dp) else padding)) {
-            when (selectedTab) {
+            androidx.compose.animation.Crossfade(
+                targetState = selectedTab,
+                animationSpec = tween(durationMillis = 180),
+                label = "workspace section transition",
+            ) { currentTab ->
+            when (currentTab) {
                 WorkspaceTab.CHAT -> ChatTab(
                     state.messages,
                     state.pendingApproval,
@@ -5138,6 +5149,7 @@ private fun WorkspaceScreen(
                     onOpenSettings = { showDisplaySettings = true },
                 )
                 WorkspaceTab.PREVIEW -> PreviewTab(state.previewReady, state.previewUrl)
+            }
             }
             if (selectedTab != WorkspaceTab.EDITOR || !state.codeServerRunning) CodeServerFloatingBall(
                 expanded = floatingExpanded,

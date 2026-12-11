@@ -43,3 +43,4 @@ The expanded menu's Close control also accepts the same gesture-local drag inter
 
 The home Projects/Agent/Settings navigation and the in-project Chat/Files/Editor/Terminal/Preview navigation now share `PocketAnimatedNavigationBar`. It uses a spring-animated rounded pill that glides between destinations, animated icon tint, and selected-only labels with fade/slide transitions based on the supplied recording.
 The first APK attempt exposed a Compose overload-resolution error for `AnimatedVisibility` inside the navigation `Row`; the call is now fully qualified to select the top-level overload.
+The navigation bar now uses the same `background` color as section content instead of `surface`, removing the visible horizontal strip. Root and workspace section content are wrapped in short crossfades so switching destinations feels continuous rather than an abrupt cut. This refinement is local and uncommitted.
