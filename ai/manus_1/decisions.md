@@ -28,3 +28,5 @@
 - Make the expanded menu's Close control a drag handle as well as a tap target: a tap collapses the menu, while a drag uses the latest offset and the same viewport clamps to move the ball without accidentally closing it.
 - Reuse one `PocketAnimatedNavigationBar` for root and workspace navigation. Animate the pill position with a spring, cross-fade icon colors, and reveal only the selected label with fade/vertical slide so both navigation levels share the supplied interaction language.
 - Keep the navigation compact and icon-led: remove labels, center one fixed oval behind the icon, suppress ripple outlines, and support long-press drag-to-section with nearest-item snapping for one-handed use. Use restrained tween easing rather than bounce.
+- Use Compose's platform haptic feedback for long-press drag start and file/folder action invocation. Keep action sheets outside the platform drawer Dialog so the bottom sheet owns its own window layer and remains visible.
+- Make the open-files drawer section independently collapsible; use larger white heading text and a trailing arrow to give the file list more vertical space when wrapped.

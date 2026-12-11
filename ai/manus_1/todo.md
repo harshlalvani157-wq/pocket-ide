@@ -27,3 +27,5 @@ Verify that tapping the expanded menu's Close control collapses it, while pressi
 Verify on-device that the root and workspace navigation pills glide to the selected item, inactive icons remain muted, labels stay absent, and Files remains reachable in the in-project bar.
 
 Verify that labels are absent, each oval is centered behind its icon with no transient ripple border, and holding an icon for about half a second then dragging moves the oval and snaps to the nearest section.
+
+Verify that long-pressing a file or folder produces haptic feedback and visibly opens the bottom action sheet above the closed drawer. Verify the Open files heading is white and larger, and its trailing arrow collapses and expands all open-file rows and actions.

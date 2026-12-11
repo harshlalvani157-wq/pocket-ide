@@ -216,8 +216,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.text.TextStyle
@@ -342,6 +344,7 @@ private fun PocketAnimatedNavigationBar(
     onSelect: (Int) -> Unit,
 ) {
     if (items.isEmpty()) return
+    val hapticFeedback = LocalHapticFeedback.current
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
@@ -396,6 +399,7 @@ private fun PocketAnimatedNavigationBar(
                         .pointerInput(items.size, selectedIndex) {
                             detectDragGesturesAfterLongPress(
                                 onDragStart = {
+                                    hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
                                     dragCenterPx = itemWidthPx * (index + 0.5f)
                                 },
                                 onDrag = { change, dragAmount ->
@@ -6568,8 +6572,10 @@ private fun ModernFilesWorkspace(
     var deleteTarget by remember { mutableStateOf<WorkspaceEntry?>(null) }
     var closeAllConfirmation by remember { mutableStateOf(false) }
     var saveTarget by remember { mutableStateOf<WorkspaceEntry?>(null) }
+    var openFilesExpanded by rememberSaveable { mutableStateOf(true) }
     var expandedDirectories by remember { mutableStateOf(emptySet<String>()) }
     val clipboard = LocalClipboardManager.current
+    val hapticFeedback = LocalHapticFeedback.current
     val density = LocalDensity.current
     val drawerWidthPx = with(density) { 300.dp.toPx() }
     var drawerOffsetPx by remember { mutableFloatStateOf(-drawerWidthPx) }
@@ -6790,38 +6796,55 @@ private fun ModernFilesWorkspace(
                     }
                     HorizontalDivider()
                     if (openFiles.isNotEmpty()) {
-                        Text(
-                            stringResource(R.string.open_files),
-                            Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = PocketOrange,
-                        )
                         Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 10.dp),
-                            horizontalArrangement = Arrangement.End,
+                            Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            TextButton(onClick = { onCloseFile() }) {
-                                Text(stringResource(R.string.close_current_file), fontSize = 12.sp)
-                            }
-                            TextButton(onClick = { closeAllConfirmation = true }) {
-                                Text(stringResource(R.string.close_all_files), fontSize = 12.sp)
+                            Text(
+                                stringResource(R.string.open_files),
+                                Modifier.weight(1f),
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                            )
+                            IconButton(
+                                onClick = { openFilesExpanded = !openFilesExpanded },
+                                modifier = Modifier.size(38.dp),
+                            ) {
+                                Icon(
+                                    if (openFilesExpanded) Icons.Default.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = if (openFilesExpanded) "Collapse open files" else "Expand open files",
+                                    tint = Color.White,
+                                )
                             }
                         }
-                        openFiles.forEach { opened ->
+                        if (openFilesExpanded) {
                             Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                                    .background(if (opened.path == activeFile?.path) PocketOrange.copy(alpha = 0.18f) else Color.Transparent)
-                                    .clickable {
-                                        onSelectOpenFile(opened.path)
-                                        settleDrawer(false)
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                                Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+                                horizontalArrangement = Arrangement.End,
                             ) {
-                                Text(opened.path.substringAfterLast('/'), Modifier.weight(1f), maxLines = 1, fontSize = 15.sp)
-                                IconButton(onClick = { onCloseOpenedFile(opened.path) }, modifier = Modifier.size(28.dp)) {
-                                    Icon(Icons.Default.Close, stringResource(R.string.close_file), Modifier.size(16.dp))
+                                TextButton(onClick = { onCloseFile() }) {
+                                    Text(stringResource(R.string.close_current_file), fontSize = 12.sp)
+                                }
+                                TextButton(onClick = { closeAllConfirmation = true }) {
+                                    Text(stringResource(R.string.close_all_files), fontSize = 12.sp)
+                                }
+                            }
+                            openFiles.forEach { opened ->
+                                Row(
+                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                                        .background(if (opened.path == activeFile?.path) PocketOrange.copy(alpha = 0.18f) else Color.Transparent)
+                                        .clickable {
+                                            onSelectOpenFile(opened.path)
+                                            settleDrawer(false)
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(opened.path.substringAfterLast('/'), Modifier.weight(1f), maxLines = 1, fontSize = 15.sp)
+                                    IconButton(onClick = { onCloseOpenedFile(opened.path) }, modifier = Modifier.size(28.dp)) {
+                                        Icon(Icons.Default.Close, stringResource(R.string.close_file), Modifier.size(16.dp))
+                                    }
                                 }
                             }
                         }
@@ -6858,7 +6881,13 @@ private fun ModernFilesWorkspace(
                                                 settleDrawer(false)
                                             }
                                         },
-                                        onLongClick = { if (fileOpsEnabled) actionTarget = entry },
+                                        onLongClick = {
+                                            if (fileOpsEnabled) {
+                                                hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                actionTarget = entry
+                                                settleDrawer(false)
+                                            }
+                                        },
                                     ).padding(start = 8.dp, end = 6.dp).height(48.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -6929,6 +6958,8 @@ private fun ModernFilesWorkspace(
                 }
             }
         }
+    }
+}
         actionTarget?.let { entry ->
             ModalBottomSheet(
                 onDismissRequest = { actionTarget = null },
@@ -7106,10 +7137,6 @@ private fun ModernFilesWorkspace(
                 dismissButton = { TextButton(onClick = { closeAllConfirmation = false }) { Text(stringResource(R.string.action_cancel)) } },
             )
         }
-}
-
-}
-
 }
 
 @OptIn(ExperimentalFoundationApi::class)
