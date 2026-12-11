@@ -25,3 +25,5 @@
 - Compute floating-ball drag limits from the live viewport rather than fixed dp constants. Pass absolute clamped positions from the ball so both the editor-hosted and workspace-hosted ball use the same screen-sized bounds.
 - Accumulate drag deltas in gesture-local state initialized from the latest offset at `onDragStart`; never add a delta to a stale composition capture.
 - Persist floating-ball offsets in `pocket_preferences` and restore them when `WorkspaceScreen` is recreated. Position expanded menus from measured pixel bounds, then clamp the whole surface inside the viewport instead of relying on `Alignment` plus relative offsets.
+- Make the expanded menu's Close control a drag handle as well as a tap target: a tap collapses the menu, while a drag uses the latest offset and the same viewport clamps to move the ball without accidentally closing it.
+- Reuse one `PocketAnimatedNavigationBar` for root and workspace navigation. Animate the pill position with a spring, cross-fade icon colors, and reveal only the selected label with fade/vertical slide so both navigation levels share the supplied interaction language.

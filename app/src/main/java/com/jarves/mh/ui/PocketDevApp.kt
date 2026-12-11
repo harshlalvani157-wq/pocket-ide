@@ -31,13 +31,17 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.StartOffset
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -174,9 +178,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -327,6 +328,84 @@ private enum class WorkspaceTab(@StringRes val labelRes: Int, val icon: ImageVec
     TERMINAL(R.string.tab_terminal, Icons.Default.Terminal),
     CHANGES(R.string.tab_changes, Icons.Default.Code),
     PREVIEW(R.string.tab_preview, Icons.Default.Preview),
+}
+
+private data class PocketNavigationItem(
+    val label: String,
+    val icon: ImageVector,
+)
+
+@Composable
+private fun PocketAnimatedNavigationBar(
+    items: List<PocketNavigationItem>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+) {
+    if (items.isEmpty()) return
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(72.dp)
+            .background(MaterialTheme.colorScheme.surface),
+    ) {
+        val itemWidth = maxWidth / items.size.toFloat()
+        val indicatorWidth = itemWidth * 0.72f
+        val indicatorXTarget = itemWidth * selectedIndex.toFloat() + (itemWidth - indicatorWidth) / 2f
+        val indicatorX by animateDpAsState(
+            targetValue = indicatorXTarget,
+            animationSpec = spring(dampingRatio = 0.82f, stiffness = 520f),
+            label = "navigation indicator position",
+        )
+        Box(
+            modifier = Modifier
+                .offset(x = indicatorX, y = 8.dp)
+                .size(width = indicatorWidth, height = 42.dp)
+                .background(
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                    RoundedCornerShape(24.dp),
+                ),
+        )
+        Row(Modifier.fillMaxSize()) {
+            items.forEachIndexed { index, item ->
+                val selected = index == selectedIndex
+                val iconColor by animateColorAsState(
+                    targetValue = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    animationSpec = tween(durationMillis = 180),
+                    label = "navigation icon color",
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable { onSelect(index) },
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    AnimatedVisibility(
+                        visible = selected,
+                        enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 2 },
+                        exit = fadeOut(tween(120)),
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    ) {
+                        Text(
+                            text = item.label,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                    }
+                    Icon(
+                        imageVector = item.icon,
+                        contentDescription = item.label,
+                        tint = iconColor,
+                        modifier = Modifier
+                            .padding(bottom = 10.dp)
+                            .size(24.dp),
+                    )
+                }
+            }
+        }
+    }
 }
 
 private enum class FloatingMenuLayout {
@@ -2547,21 +2626,11 @@ private fun RootScreenHost(
             .background(MaterialTheme.colorScheme.background),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            if (!keyboardVisible) NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                RootScreen.entries.forEach { tab ->
-                    NavigationBarItem(
-                        selected = screen == tab,
-                        onClick = { screen = tab },
-                        icon = { Icon(tab.icon, contentDescription = stringResource(tab.labelRes)) },
-                        label = { Text(stringResource(tab.labelRes), fontSize = 11.sp) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.primary,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                            indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                        ),
-                    )
-                }
-            }
+            if (!keyboardVisible) PocketAnimatedNavigationBar(
+                items = RootScreen.entries.map { PocketNavigationItem(stringResource(it.labelRes), it.icon) },
+                selectedIndex = RootScreen.entries.indexOf(screen),
+                onSelect = { screen = RootScreen.entries[it] },
+            )
         },
         floatingActionButton = {
             if (screen == RootScreen.PROJECTS && !keyboardVisible && !showQuickTerminal) {
@@ -4865,24 +4934,18 @@ private fun WorkspaceScreen(
             )
         },
         bottomBar = {
-            if (selectedTab != WorkspaceTab.FILES && !editorFullscreen && !keyboardVisible) NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                WorkspaceTab.entries.filter { it != WorkspaceTab.CHANGES }.forEach { tab ->
-                    NavigationBarItem(
-                        selected = selectedTab == tab,
-                        onClick = {
-                            selectedTab = tab
-                            if (tab == WorkspaceTab.FILES) onRefreshFiles()
-                            if (tab == WorkspaceTab.TERMINAL) onTerminalOpened()
-                        },
-                        icon = { Icon(tab.icon, stringResource(tab.labelRes)) },
-                        label = { Text(stringResource(tab.labelRes), fontSize = 10.sp) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.primary,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                            indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                        ),
-                    )
-                }
+            if (!editorFullscreen && !keyboardVisible) {
+                val navigationTabs = WorkspaceTab.entries.filter { it != WorkspaceTab.CHANGES }
+                PocketAnimatedNavigationBar(
+                    items = navigationTabs.map { PocketNavigationItem(stringResource(it.labelRes), it.icon) },
+                    selectedIndex = navigationTabs.indexOf(selectedTab).coerceAtLeast(0),
+                    onSelect = { index ->
+                        val tab = navigationTabs[index]
+                        selectedTab = tab
+                        if (tab == WorkspaceTab.FILES) onRefreshFiles()
+                        if (tab == WorkspaceTab.TERMINAL) onTerminalOpened()
+                    },
+                )
             }
         },
     ) { padding ->
@@ -9187,6 +9250,24 @@ private fun BoxScope.CodeServerFloatingBall(
             vertical -> ballTopPx - menuHeightPx
             else -> ballTopPx + (ballSizePx - menuHeightPx) / 2f
         }.coerceIn(safeMarginPx, (viewportHeightPx - menuHeightPx - safeMarginPx).coerceAtLeast(safeMarginPx))
+        val closeButtonModifier = Modifier
+            .size(48.dp)
+            .clickable { onExpandedChange(false) }
+            .pointerInput(Unit) {
+                var dragX = 0f
+                var dragY = 0f
+                detectDragGestures(
+                    onDragStart = {
+                        dragX = currentOffsetX
+                        dragY = currentOffsetY
+                    },
+                    onDrag = { _, dragAmount ->
+                        dragX = (dragX + dragAmount.x / density.density).coerceIn(minimumOffsetX, 0f)
+                        dragY = (dragY + dragAmount.y / density.density).coerceIn(minimumOffsetY, 0f)
+                        onDrag(dragX, dragY)
+                    },
+                )
+            }
         Surface(
             modifier = Modifier
                 .align(Alignment.TopStart)
@@ -9211,7 +9292,9 @@ private fun BoxScope.CodeServerFloatingBall(
                         IconButton(onClick = { onNavigate(WorkspaceTab.PREVIEW) }) { Icon(Icons.Default.Preview, "Open preview") }
                         IconButton(onClick = { onNavigate(WorkspaceTab.TERMINAL) }) { Icon(Icons.Default.Terminal, "Open terminal") }
                         IconButton(onClick = onOpenSettings) { Icon(Icons.Default.Settings, "Open workspace settings") }
-                        IconButton(onClick = { onExpandedChange(false) }) { Icon(Icons.Default.Close, "Collapse") }
+                        Box(closeButtonModifier, contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Close, "Collapse")
+                        }
                     }
                 } else {
                     Row(contentModifier, verticalAlignment = Alignment.CenterVertically) {
@@ -9221,7 +9304,9 @@ private fun BoxScope.CodeServerFloatingBall(
                         IconButton(onClick = { onNavigate(WorkspaceTab.PREVIEW) }) { Icon(Icons.Default.Preview, "Open preview") }
                         IconButton(onClick = { onNavigate(WorkspaceTab.TERMINAL) }) { Icon(Icons.Default.Terminal, "Open terminal") }
                         IconButton(onClick = onOpenSettings) { Icon(Icons.Default.Settings, "Open workspace settings") }
-                        IconButton(onClick = { onExpandedChange(false) }) { Icon(Icons.Default.Close, "Collapse") }
+                        Box(closeButtonModifier, contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Close, "Collapse")
+                        }
                     }
                 }
             } else {

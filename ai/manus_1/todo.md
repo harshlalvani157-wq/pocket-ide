@@ -21,3 +21,7 @@ The floating-ball stability pass is local and uncommitted. On-device verificatio
 Also verify that the ball can reach the full safe area near all four edges on different screen sizes; fixed `-290dp` and `-540dp` limits must not return.
 
 Verify that reopening a project restores the saved ball position. Verify that horizontal and vertical menus stay fully inside the viewport when opened from the center or near any edge, with the Close button always reachable.
+
+Verify that tapping the expanded menu's Close control collapses it, while pressing and dragging from that same control moves the ball/menu and keeps the expanded menu usable.
+
+Verify on-device that the root and workspace navigation pills glide to the selected item, inactive icons remain muted, selected labels animate in, and Files remains reachable in the in-project bar.
