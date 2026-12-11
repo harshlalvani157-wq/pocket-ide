@@ -4551,18 +4551,33 @@ private fun WorkspaceScreen(
             )
         }.getOrDefault(FloatingMenuLayout.HORIZONTAL)
     }
+    val savedFloatingOffsetX = remember(context) {
+        context.getSharedPreferences("pocket_preferences", Context.MODE_PRIVATE)
+            .getFloat("floating_ball_offset_x", 0f)
+    }
+    val savedFloatingOffsetY = remember(context) {
+        context.getSharedPreferences("pocket_preferences", Context.MODE_PRIVATE)
+            .getFloat("floating_ball_offset_y", 0f)
+    }
     var editorFullscreen by rememberSaveable { mutableStateOf(false) }
     var modernFilesMode by rememberSaveable { mutableStateOf(true) }
     var floatingExpanded by rememberSaveable { mutableStateOf(false) }
     var floatingMenuLayout by rememberSaveable { mutableStateOf(savedFloatingMenuLayout) }
     var showDisplaySettings by rememberSaveable { mutableStateOf(false) }
-    var floatingOffsetX by rememberSaveable { mutableFloatStateOf(0f) }
-    var floatingOffsetY by rememberSaveable { mutableFloatStateOf(0f) }
+    var floatingOffsetX by rememberSaveable { mutableFloatStateOf(savedFloatingOffsetX) }
+    var floatingOffsetY by rememberSaveable { mutableFloatStateOf(savedFloatingOffsetY) }
     val codeServerScale = state.codeServerUiScale
     val windowView = LocalView.current
     LaunchedEffect(floatingMenuLayout) {
         context.getSharedPreferences("pocket_preferences", Context.MODE_PRIVATE)
             .edit().putString("floating_menu_layout", floatingMenuLayout.name).apply()
+    }
+    LaunchedEffect(floatingOffsetX, floatingOffsetY) {
+        context.getSharedPreferences("pocket_preferences", Context.MODE_PRIVATE)
+            .edit()
+            .putFloat("floating_ball_offset_x", floatingOffsetX)
+            .putFloat("floating_ball_offset_y", floatingOffsetY)
+            .apply()
     }
     DisposableEffect(windowView) {
         val window = (windowView.context as? Activity)?.window
@@ -9143,37 +9158,41 @@ private fun BoxScope.CodeServerFloatingBall(
             .coerceIn(safeMarginPx, (viewportHeightPx - ballSizePx - safeMarginPx).coerceAtLeast(safeMarginPx))
         val minimumOffsetX = -((viewportWidthPx - ballSizePx - safeMarginPx * 2f).coerceAtLeast(0f) / density.density)
         val minimumOffsetY = -((viewportHeightPx - ballSizePx - safeMarginPx * 2f).coerceAtLeast(0f) / density.density)
+        val menuWidthPx = menuSize.width.takeIf { it > 0 }?.toFloat() ?: ballSizePx
+        val menuHeightPx = menuSize.height.takeIf { it > 0 }?.toFloat() ?: ballSizePx
         val openRight = if (!expanded || menuSize.width == 0) {
             ballLeftPx < viewportWidthPx / 2f
         } else {
             val rightSpace = viewportWidthPx - ballLeftPx
             val leftSpace = ballLeftPx + ballSizePx
-            if (rightSpace >= menuSize.width) true else if (leftSpace >= menuSize.width) false else rightSpace >= leftSpace
+            if (rightSpace >= menuWidthPx) true else if (leftSpace >= menuWidthPx) false else rightSpace >= leftSpace
         }
         val openDown = if (!expanded || menuSize.height == 0) {
             ballTopPx < viewportHeightPx / 2f
         } else {
             val belowSpace = viewportHeightPx - ballTopPx
             val aboveSpace = ballTopPx + ballSizePx
-            if (belowSpace >= menuSize.height) true else if (aboveSpace >= menuSize.height) false else belowSpace >= aboveSpace
+            if (belowSpace >= menuHeightPx) true else if (aboveSpace >= menuHeightPx) false else belowSpace >= aboveSpace
         }
         val vertical = menuLayout == FloatingMenuLayout.VERTICAL
-        val alignment = when {
-            vertical && openDown && openRight -> Alignment.TopStart
-            vertical && openDown -> Alignment.TopEnd
-            vertical && openRight -> Alignment.BottomStart
-            vertical -> Alignment.BottomEnd
-            openRight -> Alignment.BottomStart
-            else -> Alignment.BottomEnd
-        }
-        val menuX = if (expanded && openRight) with(density) { ballLeftPx.toDp() } else offsetX.dp
-        val menuY = if (expanded && vertical && openDown) with(density) { ballTopPx.toDp() } else offsetY.dp
+        val menuLeftPx = when {
+            !expanded -> ballLeftPx
+            vertical -> ballLeftPx + (ballSizePx - menuWidthPx) / 2f
+            openRight -> ballLeftPx
+            else -> ballLeftPx + ballSizePx - menuWidthPx
+        }.coerceIn(safeMarginPx, (viewportWidthPx - menuWidthPx - safeMarginPx).coerceAtLeast(safeMarginPx))
+        val menuTopPx = when {
+            !expanded -> ballTopPx
+            vertical && openDown -> ballTopPx + ballSizePx
+            vertical -> ballTopPx - menuHeightPx
+            else -> ballTopPx + (ballSizePx - menuHeightPx) / 2f
+        }.coerceIn(safeMarginPx, (viewportHeightPx - menuHeightPx - safeMarginPx).coerceAtLeast(safeMarginPx))
         Surface(
             modifier = Modifier
-                .align(if (expanded) alignment else Alignment.TopStart)
+                .align(Alignment.TopStart)
                 .offset(
-                    x = if (expanded) menuX else with(density) { ballLeftPx.toDp() },
-                    y = if (expanded) menuY else with(density) { ballTopPx.toDp() },
+                    x = with(density) { menuLeftPx.toDp() },
+                    y = with(density) { menuTopPx.toDp() },
                 )
                 .padding(6.dp)
                 .onSizeChanged { menuSize = it },

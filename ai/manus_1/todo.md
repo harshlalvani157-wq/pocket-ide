@@ -19,3 +19,5 @@ The follow-up was committed and pushed after explicit user authorization. On-dev
 The floating-ball stability pass is local and uncommitted. On-device verification should focus on rapid horizontal and vertical dragging, bottom-edge visibility, tap opening without accidental expansion during drag, and menu stability after repeated open/close cycles.
 
 Also verify that the ball can reach the full safe area near all four edges on different screen sizes; fixed `-290dp` and `-540dp` limits must not return.
+
+Verify that reopening a project restores the saved ball position. Verify that horizontal and vertical menus stay fully inside the viewport when opened from the center or near any edge, with the Close button always reachable.
