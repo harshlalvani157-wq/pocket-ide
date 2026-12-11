@@ -380,7 +380,7 @@ private fun PocketAnimatedNavigationBar(
                         .clickable { onSelect(index) },
                     contentAlignment = Alignment.BottomCenter,
                 ) {
-                    AnimatedVisibility(
+                    androidx.compose.animation.AnimatedVisibility(
                         visible = selected,
                         enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 2 },
                         exit = fadeOut(tween(120)),
