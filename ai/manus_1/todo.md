@@ -24,4 +24,6 @@ Verify that reopening a project restores the saved ball position. Verify that ho
 
 Verify that tapping the expanded menu's Close control collapses it, while pressing and dragging from that same control moves the ball/menu and keeps the expanded menu usable.
 
-Verify on-device that the root and workspace navigation pills glide to the selected item, inactive icons remain muted, selected labels animate in, and Files remains reachable in the in-project bar.
+Verify on-device that the root and workspace navigation pills glide to the selected item, inactive icons remain muted, labels stay absent, and Files remains reachable in the in-project bar.
+
+Verify that labels are absent, each oval is centered behind its icon with no transient ripple border, and holding an icon for about half a second then dragging moves the oval and snaps to the nearest section.

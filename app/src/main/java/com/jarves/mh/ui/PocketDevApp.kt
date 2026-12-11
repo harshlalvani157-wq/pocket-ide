@@ -41,7 +41,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -54,6 +53,7 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.animation.core.tween
@@ -349,25 +349,37 @@ private fun PocketAnimatedNavigationBar(
             .background(MaterialTheme.colorScheme.background),
     ) {
         val itemWidth = maxWidth / items.size.toFloat()
-        val indicatorWidth = itemWidth * 0.72f
-        val indicatorXTarget = itemWidth * selectedIndex.toFloat() + (itemWidth - indicatorWidth) / 2f
-        val indicatorX by animateDpAsState(
-            targetValue = indicatorXTarget,
-            animationSpec = spring(dampingRatio = 0.82f, stiffness = 520f),
+        val indicatorWidth = 56.dp
+        val indicatorHeight = 40.dp
+        val density = LocalDensity.current
+        val itemWidthPx = with(density) { itemWidth.toPx() }
+        val viewportWidthPx = with(density) { maxWidth.toPx() }
+        val targetCenterPx = itemWidthPx * (selectedIndex + 0.5f)
+        var dragCenterPx by remember { mutableFloatStateOf(Float.NaN) }
+        val targetIndicatorX = with(density) { targetCenterPx.toDp() } - indicatorWidth / 2f
+        val animatedIndicatorX by animateDpAsState(
+            targetValue = targetIndicatorX,
+            animationSpec = tween(durationMillis = 220),
             label = "navigation indicator position",
         )
+        val indicatorX = if (dragCenterPx.isFinite()) {
+            with(density) { dragCenterPx.toDp() } - indicatorWidth / 2f
+        } else {
+            animatedIndicatorX
+        }
         Box(
             modifier = Modifier
-                .offset(x = indicatorX, y = 8.dp)
-                .size(width = indicatorWidth, height = 42.dp)
+                .offset(x = indicatorX, y = 16.dp)
+                .size(width = indicatorWidth, height = indicatorHeight)
                 .background(
                     MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                    RoundedCornerShape(24.dp),
+                    RoundedCornerShape(50),
                 ),
         )
         Row(Modifier.fillMaxSize()) {
             items.forEachIndexed { index, item ->
                 val selected = index == selectedIndex
+                val interactionSource = remember { MutableInteractionSource() }
                 val iconColor by animateColorAsState(
                     targetValue = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                     animationSpec = tween(durationMillis = 180),
@@ -377,30 +389,39 @@ private fun PocketAnimatedNavigationBar(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clickable { onSelect(index) },
-                    contentAlignment = Alignment.BottomCenter,
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = null,
+                        ) { onSelect(index) }
+                        .pointerInput(items.size, selectedIndex) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = {
+                                    dragCenterPx = itemWidthPx * (index + 0.5f)
+                                },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    dragCenterPx = (dragCenterPx + dragAmount.x).coerceIn(
+                                        with(density) { indicatorWidth.toPx() } / 2f,
+                                        viewportWidthPx - with(density) { indicatorWidth.toPx() } / 2f,
+                                    )
+                                },
+                                onDragEnd = {
+                                    val destination = ((dragCenterPx / itemWidthPx) - 0.5f)
+                                        .roundToInt()
+                                        .coerceIn(0, items.lastIndex)
+                                    dragCenterPx = Float.NaN
+                                    onSelect(destination)
+                                },
+                                onDragCancel = { dragCenterPx = Float.NaN },
+                            )
+                        },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = selected,
-                        enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 2 },
-                        exit = fadeOut(tween(120)),
-                        modifier = Modifier.align(Alignment.TopCenter),
-                    ) {
-                        Text(
-                            text = item.label,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                        )
-                    }
                     Icon(
                         imageVector = item.icon,
                         contentDescription = item.label,
                         tint = iconColor,
-                        modifier = Modifier
-                            .padding(bottom = 10.dp)
-                            .size(24.dp),
+                        modifier = Modifier.size(24.dp),
                     )
                 }
             }
