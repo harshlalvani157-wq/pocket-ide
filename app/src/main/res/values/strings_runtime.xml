@@ -89,6 +89,10 @@
     <string name="rt_agy_finish_sign_in">Finish signing in with Google, then paste the one-time code.</string>
     <string name="rt_agy_google_connected">Google account connected</string>
     <string name="rt_agy_finishing_setup">Google connected — finishing private Antigravity setup…</string>
+    <string name="rt_agy_selecting_license">Selecting the Antigravity license…</string>
+    <string name="rt_agy_account_ineligible">This Google account is not eligible for Antigravity: %1$s</string>
+    <string name="rt_agy_checking_sign_in">Verifying the Antigravity sign-in…</string>
+    <string name="rt_agy_sign_in_not_kept">Antigravity did not keep the Google sign-in. Start again.</string>
     <string name="rt_agy_auth_failed">Google authentication failed. Start a new sign-in attempt.</string>
     <string name="rt_agy_closed_early">Antigravity login closed before producing an authorization URL (exit %1$d).</string>
     <string name="rt_agy_sign_in_failed">Antigravity sign-in failed</string>
