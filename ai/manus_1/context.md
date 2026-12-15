@@ -43,3 +43,8 @@ The latest on-device report says login sometimes remains busy without a useful f
 The uploaded `login-1797328834262.log` identified the remaining hang precisely: Antigravity rendered `Select login method: 1. Continue with Google 2. Use enterprise SSO`, and Pocket IDE recorded `terminal_handshake_reply count=1`, but the login state stayed `STARTING` and timed out exactly 20 seconds later. The code only recognized the older `1. Google OAuth` label, so it never sent the Google menu selection.
 
 The local fix introduces `hasGoogleLoginMenu`, accepting both `1. Google OAuth` and `1. Continue with Google`, and adds a regression test for the observed wording. The fix is uncommitted and not pushed.
+
+## Browser-return code box diagnosis (2026-12-15)
+The reconnect code-entry box disappearing after switching to Chrome was caused by the new 20-second deadline covering the entire OAuth flow. Once the browser opened, the controller stayed in `AWAITING_CODE`, but the same startup deadline continued running; returning after 20 seconds caused the controller to destroy the process and replace the code-entry state with `ERROR`. This was an app lifecycle/timeout bug, not evidence that Google authentication itself failed.
+
+The local correction now applies the 20-second timeout only while the CLI is still in `STARTING`. The browser/code-entry phase is allowed to remain active, and a separate 20-second bounded completion timeout starts only after the user submits the code. The fix is local and uncommitted.

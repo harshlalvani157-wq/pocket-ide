@@ -114,12 +114,24 @@ class AntigravityAuthController(
         var licenseAnswered = false
         var menuSeenAtMillis = 0L
         var lastHeartbeatAtMillis = System.currentTimeMillis()
-        val loginDeadlineMillis = System.currentTimeMillis() + LOGIN_TIMEOUT_MILLIS
+        val startupDeadlineMillis = System.currentTimeMillis() + LOGIN_TIMEOUT_MILLIS
+        var codeCompletionDeadlineMillis = 0L
         try {
             while (running.isAlive || native.outputFile.length() > offset) {
-                if (System.currentTimeMillis() >= loginDeadlineMillis) {
+                val now = System.currentTimeMillis()
+                if (mutableState.value.status == AntigravityAuthStatus.STARTING && now >= startupDeadlineMillis) {
                     appendAuthLog(authLog, "login_timeout status=${mutableState.value.status} output_bytes=$offset process_alive=${running.isAlive}")
                     error("Antigravity sign-in timed out. Start sign-in again.")
+                }
+                if (codeSubmitted && codeCompletionDeadlineMillis == 0L) {
+                    codeCompletionDeadlineMillis = now + LOGIN_TIMEOUT_MILLIS
+                    appendAuthLog(authLog, "code_completion_deadline_started")
+                }
+                if (mutableState.value.status == AntigravityAuthStatus.COMPLETING &&
+                    codeCompletionDeadlineMillis != 0L && now >= codeCompletionDeadlineMillis
+                ) {
+                    appendAuthLog(authLog, "login_timeout status=${mutableState.value.status} output_bytes=$offset process_alive=${running.isAlive}")
+                    error("Antigravity sign-in completion timed out. Start sign-in again.")
                 }
                 val available = native.outputFile.length() - offset
                 if (available <= 0) {

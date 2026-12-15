@@ -126,3 +126,10 @@ Environment limitation remains: local Android Gradle compilation may be unavaila
 - [x] Add regression coverage for the current menu label.
 - [x] Run `git diff --check` and confirm the uploaded log markers.
 - [ ] Obtain explicit authorization before committing, pushing, or starting an APK build for this follow-up.
+
+## Browser-return code box follow-up (2026-12-15)
+- [x] Review the reconnect UI and controller lifecycle with `/code-reviewer` guidance.
+- [x] Confirm that switching to Chrome does not itself clear Compose state; the shared controller deadline changes `AWAITING_CODE` to `ERROR` after 20 seconds.
+- [x] Keep the 20-second startup timeout while allowing browser/code entry to remain active.
+- [x] Add a separate bounded timeout after code submission for completion.
+- [ ] Run available tests and obtain explicit authorization before commit, push, or APK build.
