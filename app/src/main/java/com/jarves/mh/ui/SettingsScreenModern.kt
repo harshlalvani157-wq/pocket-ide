@@ -145,6 +145,7 @@ fun SettingsScreen(
     onRefreshDiagnostics: () -> Unit = {},
     onStopInactiveProcesses: () -> Unit = {},
     onClearRuntimeCache: () -> Unit = {},
+    onShareLatestAntigravityLog: () -> Unit = {},
     onInstallAppUpdate: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -257,6 +258,7 @@ fun SettingsScreen(
                         onRefresh = onRefreshDiagnostics,
                         onStopInactiveProcesses = onStopInactiveProcesses,
                         onClearRuntimeCache = onClearRuntimeCache,
+                        onShareLatestAntigravityLog = onShareLatestAntigravityLog,
                     )
                 }
             }
@@ -562,6 +564,7 @@ private fun DeveloperDiagnosticsContent(
     onRefresh: () -> Unit,
     onStopInactiveProcesses: () -> Unit,
     onClearRuntimeCache: () -> Unit,
+    onShareLatestAntigravityLog: () -> Unit,
 ) {
     val diagnostics = state.diagnostics
     val busy = state.isRunning || state.projectTerminalRunning || state.androidBuildRunning
@@ -629,6 +632,26 @@ private fun DeveloperDiagnosticsContent(
             fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+    DiagnosticsCard(stringResource(R.string.diagnostics_antigravity_logs)) {
+        Text(
+            stringResource(R.string.diagnostics_antigravity_logs_desc),
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            diagnostics.latestAntigravityLogName?.let { stringResource(R.string.diagnostics_latest_antigravity_log, it) }
+                ?: stringResource(R.string.diagnostics_no_antigravity_log),
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(10.dp))
+        OutlinedButton(onClick = onShareLatestAntigravityLog, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.Download, null, Modifier.size(17.dp))
+            Spacer(Modifier.width(7.dp))
+            Text(stringResource(R.string.diagnostics_share_antigravity_log))
+        }
     }
 }
 

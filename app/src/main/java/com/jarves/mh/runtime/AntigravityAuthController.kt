@@ -47,6 +47,8 @@ class AntigravityAuthController(
         // Remove output left by an app/process crash before starting a new OAuth flow.
         authOutput.delete()
         logoutOutput.delete()
+        // Keep the diagnostic location discoverable even before the first login attempt.
+        authLogDirectory.mkdirs()
         // A saved "signed in" flag without agy's credential file can only fail
         // every task with "authentication required"; show it as signed out.
         if (initiallySignedIn && !hasOfficialCredential()) {
@@ -526,7 +528,7 @@ private const val CREDENTIAL_SETTLE_TIMEOUT_MS = 10_000L
 private const val CREDENTIAL_STABLE_MS = 1_500L
 private const val QUIT_WAIT_STEPS = 30 // 3 seconds
 private const val SIGN_IN_CHECK_TIMEOUT_MS = 15_000L
-private const val LOGIN_TIMEOUT_MILLIS = 3 * 60_000L
+private const val LOGIN_TIMEOUT_MILLIS = 20_000L
 private const val PROCESS_STOP_WAIT_STEPS = 20
 private const val PROCESS_STOP_WAIT_DELAY_MILLIS = 50L
 

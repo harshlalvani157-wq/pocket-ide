@@ -182,6 +182,7 @@ data class DeveloperDiagnostics(
     val fileEntries: Int = 0,
     val runtimeCacheBytes: Long = 0L,
     val recentExit: String? = null,
+    val latestAntigravityLogName: String? = null,
     val refreshedAtMillis: Long? = null,
 )
 
@@ -1103,6 +1104,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun shareLatestAntigravityLog() {
+        val log = getApplication<Application>().let { app ->
+            File(app.filesDir, "logs/antigravity").listFiles().orEmpty()
+                .filter { it.isFile && it.extension == "log" }
+                .maxByOrNull(File::lastModified)
+        }
+        if (log == null) {
+            _state.update { it.copy(toastMessage = str(R.string.diagnostics_no_antigravity_logs)) }
+            return
+        }
+        runCatching {
+            val app = getApplication<Application>()
+            val uri = FileProvider.getUriForFile(app, "${app.packageName}.files", log)
+            app.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }, str(R.string.diagnostics_share_antigravity_log)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { error ->
+            _state.update {
+                it.copy(toastMessage = str(R.string.diagnostics_share_antigravity_failed, error.message ?: str(R.string.vm_unknown_error)))
+            }
+        }
+    }
+
     fun clearDeveloperRuntimeCache() {
         val current = _state.value
         if (current.isRunning || current.projectTerminalRunning || current.androidBuildRunning) {
@@ -1153,6 +1179,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .asSequence()
             .filter { it.isFile && it.name.startsWith("runtime-output-") }
             .sumOf(File::length)
+        val latestAntigravityLogName = File(getApplication<Application>().filesDir, "logs/antigravity")
+            .listFiles().orEmpty()
+            .filter { it.isFile && it.extension == "log" }
+            .maxByOrNull(File::lastModified)
+            ?.name
         return DeveloperDiagnostics(
             appPssBytes = memory.totalPss.toLong() * 1_024L,
             javaHeapBytes = runtime.totalMemory() - runtime.freeMemory(),
@@ -1167,6 +1198,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             fileEntries = current.workspaceFiles.size,
             runtimeCacheBytes = runtimeCache,
             recentExit = recentAppExitSummary(),
+            latestAntigravityLogName = latestAntigravityLogName,
             refreshedAtMillis = System.currentTimeMillis(),
         )
     }

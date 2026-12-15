@@ -2756,6 +2756,7 @@ private fun RootScreenHost(
                     onRefreshDiagnostics = viewModel::refreshDeveloperDiagnostics,
                     onStopInactiveProcesses = viewModel::stopInactiveDeveloperProcesses,
                     onClearRuntimeCache = viewModel::clearDeveloperRuntimeCache,
+                    onShareLatestAntigravityLog = viewModel::shareLatestAntigravityLog,
                     onInstallAppUpdate = viewModel::installAppUpdate,
                 )
             }

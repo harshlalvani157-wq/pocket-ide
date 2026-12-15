@@ -109,3 +109,12 @@ Environment limitation remains: local Android Gradle compilation may be unavaila
 - [x] Add a guarded fallback for a missing terminal handshake at the login menu.
 - [x] Run `git diff --check`; Gradle test attempted but blocked by missing Android SDK configuration.
 - [ ] Commit, push, and start an APK build after explicit authorization.
+
+## 20-second timeout and discoverable login logs (2026-12-15)
+- [x] Reduce interactive Antigravity login timeout to 20 seconds.
+- [x] Create the private Antigravity log directory during controller initialization.
+- [x] Show the newest redacted login log filename in Settings diagnostics.
+- [x] Add a FileProvider-backed share action for the newest login log.
+- [x] Add the Antigravity log directory to FileProvider paths and add localized strings.
+- [x] Run `git diff --check`, XML parsing, duplicate resource detection, and symbol wiring checks.
+- [x] Receive explicit authorization to commit, push, and start an APK build.

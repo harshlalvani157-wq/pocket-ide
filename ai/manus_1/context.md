@@ -30,3 +30,11 @@ The review confirmed a fork regression against official Mobile Harness behavior:
 
 ## Persistent Antigravity login diagnostics (2026-12-15)
 The latest on-device report says login sometimes remains busy without a useful failure. The local correction now creates timestamped redacted per-attempt logs under the app-private `files/logs/antigravity/` directory, records lifecycle milestones, OAuth-code submission length (never the code), output chunks, five-second idle heartbeats, timeout/error state, and process status, with a 2 MB cap. The temporary raw PTY file remains ephemeral. A guarded 1.5-second fallback advances the Google OAuth menu if the expected terminal handshake never arrives. Local whitespace/static checks pass; Android Gradle tests remain unavailable because the sandbox has no Android SDK path. These changes are local and not yet committed or pushed.
+
+## 20-second timeout and discoverable diagnostics (2026-12-15)
+- Reduced the interactive Antigravity login deadline from three minutes to exactly 20 seconds (`LOGIN_TIMEOUT_MILLIS = 20_000L`); timeout still records state/output/process diagnostics before failing and cleanup remains in the existing flow.
+- `AntigravityAuthController` now creates `files/logs/antigravity/` during initialization, before any login attempt, so the private diagnostic location exists even for a fresh install.
+- Added `latestAntigravityLogName` to `DeveloperDiagnostics`, populated from the newest redacted `.log` file.
+- Added Settings > Developer diagnostics > Antigravity login logs card explaining the private path and redaction, showing the newest filename, and sharing the newest log through the existing FileProvider chooser. Added the corresponding FileProvider path and Android strings.
+- Static checks passed: `git diff --check`, XML parsing, duplicate string scan, and symbol wiring scan. Focused Gradle test remains blocked because `/tmp/pocket-ide` has no configured Android SDK/`ANDROID_HOME`.
+- These timeout/log-access changes were authorized for commit, push, and APK workflow by the user.
