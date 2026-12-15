@@ -118,3 +118,11 @@ Environment limitation remains: local Android Gradle compilation may be unavaila
 - [x] Add the Antigravity log directory to FileProvider paths and add localized strings.
 - [x] Run `git diff --check`, XML parsing, duplicate resource detection, and symbol wiring checks.
 - [x] Receive explicit authorization to commit, push, and start an APK build.
+
+## Uploaded log follow-up (2026-12-15)
+- [x] Inspect the user-provided `login-1797328834262.log`.
+- [x] Confirm the terminal handshake succeeds but Google menu selection is never sent.
+- [x] Support both `1. Google OAuth` and `1. Continue with Google` labels.
+- [x] Add regression coverage for the current menu label.
+- [x] Run `git diff --check` and confirm the uploaded log markers.
+- [ ] Obtain explicit authorization before committing, pushing, or starting an APK build for this follow-up.

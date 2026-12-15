@@ -158,8 +158,7 @@ class AntigravityAuthController(
                     appendAuthLog(authLog, "terminal_handshake_reply count=$handshakeReplies")
                 }
                 if (!loginMenuAdvanced &&
-                    clean.contains("Select login method", true) &&
-                    clean.contains("1. Google OAuth", true) &&
+                    hasGoogleLoginMenu(clean) &&
                     extractGoogleOAuthUrl(clean) == null
                 ) {
                     if (menuSeenAtMillis == 0L) menuSeenAtMillis = System.currentTimeMillis()
@@ -498,6 +497,11 @@ internal fun extractGoogleOAuthUrl(output: String): String? {
     }
     return null
 }
+
+internal fun hasGoogleLoginMenu(output: String): Boolean =
+    output.contains("Select login method", true) &&
+        (output.contains("1. Google OAuth", true) ||
+            output.contains("1. Continue with Google", true))
 
 internal enum class AntigravitySignInCheck { SIGNED_IN, SIGNED_OUT, UNKNOWN }
 

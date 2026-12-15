@@ -87,6 +87,11 @@ class AntigravityBridgeTest {
     }
 
     @Test
+    fun `recognizes current Continue with Google login menu`() {
+        assertTrue(hasGoogleLoginMenu("Select login method: 1. Continue with Google 2. Use enterprise SSO"))
+    }
+
+    @Test
     fun `extracts a wrapped Google PKCE url`() {
         val output = """
             Your browser should open automatically. If not:

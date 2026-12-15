@@ -38,3 +38,8 @@ The latest on-device report says login sometimes remains busy without a useful f
 - Added Settings > Developer diagnostics > Antigravity login logs card explaining the private path and redaction, showing the newest filename, and sharing the newest log through the existing FileProvider chooser. Added the corresponding FileProvider path and Android strings.
 - Static checks passed: `git diff --check`, XML parsing, duplicate string scan, and symbol wiring scan. Focused Gradle test remains blocked because `/tmp/pocket-ide` has no configured Android SDK/`ANDROID_HOME`.
 - These timeout/log-access changes were authorized for commit, push, and APK workflow by the user.
+
+## Uploaded login log diagnosis (2026-12-15)
+The uploaded `login-1797328834262.log` identified the remaining hang precisely: Antigravity rendered `Select login method: 1. Continue with Google 2. Use enterprise SSO`, and Pocket IDE recorded `terminal_handshake_reply count=1`, but the login state stayed `STARTING` and timed out exactly 20 seconds later. The code only recognized the older `1. Google OAuth` label, so it never sent the Google menu selection.
+
+The local fix introduces `hasGoogleLoginMenu`, accepting both `1. Google OAuth` and `1. Continue with Google`, and adds a regression test for the observed wording. The fix is uncommitted and not pushed.
