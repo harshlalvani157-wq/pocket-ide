@@ -30,3 +30,22 @@
 - Keep the navigation compact and icon-led: remove labels, center one fixed oval behind the icon, suppress ripple outlines, and support long-press drag-to-section with nearest-item snapping for one-handed use. Use restrained tween easing rather than bounce.
 - Use Compose's platform haptic feedback for long-press drag start and file/folder action invocation. Keep action sheets outside the platform drawer Dialog so the bottom sheet owns its own window layer and remains visible.
 - Make the open-files drawer section independently collapsible; use larger white heading text and a trailing arrow to give the file list more vertical space when wrapped.
+
+## Antigravity investigation decisions
+
+- Treat official Mobile Harness commits as behavior references, not a wholesale branch merge. Port only auth/runtime lifecycle fixes that map to Pocket IDE's APIs.
+- Port in this order: deterministic auth cancellation/timeout and cleanup; license-picker/state-settle/headless verification; disable agy self-update; raw-error-first network/auth classification; stale-conversation reset; then focused tests.
+- Preserve Pocket-specific `RuntimeInstaller`, `NativeSpawnProcess`, `MainViewModel`, localized strings, and existing agent/event APIs. Do not replace the Pocket runtime architecture with official unrelated release changes.
+- Do not clear the persisted Antigravity account for generic `sign-in`/`authentication` substrings when the actual error is a network, quota, model, or stale-conversation failure. Only definitive auth failures may call `invalidateSession`.
+- Clear a saved conversation only for the official confirmed stale-project/unknown-project/trajectory error markers. Do not clear merely because agy says a conversation ID is missing; official agy recovers that case itself.
+- Keep all Antigravity source changes local and uncommitted/unpushed until the user explicitly authorizes commit/push.
+
+
+## Antigravity reconnect decisions (2026-12-15)
+- Use official Mobile Harness behavior as the source of truth rather than inventing a new OAuth flow; Pocket continues to let agy own credentials and only drives the official terminal UI.
+- Treat the license picker as an intermediate state and answer it exactly once; only the actual `for shortcuts` main screen can complete login.
+- Wait for the credential/state directory to settle, quit cleanly, then verify with headless `agy models` before persisting signed-in state.
+- Keep raw process errors higher priority than recent diagnostics for model/quota/stale-conversation classification, while network markers have global precedence because a refresh failure can include misleading auth text.
+- Reset the saved conversation only for confirmed invalid-project/trajectory markers; ordinary missing-conversation warnings are not sufficient evidence.
+- Invalidate saved auth only for `ANTIGRAVITY_SIGN_IN_MESSAGE`; transient network, quota, model, ineligible-account, and stale-conversation messages must not force a sign-out.
+- Bound interactive auth and escalate process cleanup so disconnect/reconnect cannot leave an orphan process or permanently busy controller.

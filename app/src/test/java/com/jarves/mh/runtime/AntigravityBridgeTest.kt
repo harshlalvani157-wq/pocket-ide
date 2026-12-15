@@ -182,6 +182,56 @@ class AntigravityBridgeTest {
     }
 
     @Test
+    fun `license picker is not mistaken for signed in main screen`() {
+        val picker = "Select available license\nGoogle AI Pro\nGoogle AI Free"
+        assertTrue(!isSignedInScreen(picker))
+        assertTrue(isSignedInScreen("$picker\n? for shortcuts"))
+    }
+
+    @Test
+    fun `ineligible account is not mistaken for signed in`() {
+        assertTrue(!isSignedInScreen("Account ineligible\n? for shortcuts"))
+    }
+
+    @Test
+    fun `quota and model errors win over stale auth text`() {
+        assertTrue("quota" in antigravityFriendlyError(
+            "authentication required",
+            "resource_exhausted: authentication required",
+        ).lowercase())
+        assertTrue("model" in antigravityFriendlyError(
+            "authentication failed",
+            "model not found: authentication required",
+        ).lowercase())
+    }
+
+    @Test
+    fun `network diagnostics win over auth text`() {
+        assertEquals(
+            "Antigravity could not reach Google. Check your internet or DNS connection, then try again.",
+            antigravityFriendlyError(
+                "authentication required",
+                "userinfo request failed: dial tcp: lookup googleapis.com: i/o timeout",
+            ),
+        )
+    }
+
+    @Test
+    fun `only confirmed stale conversation markers are classified as stale`() {
+        assertTrue(isStaleAntigravityConversation("project associated with this conversation is no longer valid"))
+        assertTrue(isStaleAntigravityConversation("trajectory not found for conversation"))
+        assertTrue(!isStaleAntigravityConversation("conversation not found; starting a new one"))
+    }
+
+    @Test
+    fun `headless sign in check keeps network failures unknown`() {
+        assertEquals(
+            AntigravitySignInCheck.UNKNOWN,
+            antigravitySignInCheck("userinfo request failed: dial tcp: i/o timeout", 1),
+        )
+    }
+
+    @Test
     fun `new headless conversation creates an official project`() {
         val command = antigravityCommand("", "high", null)
         assertTrue("--new-project" in command)

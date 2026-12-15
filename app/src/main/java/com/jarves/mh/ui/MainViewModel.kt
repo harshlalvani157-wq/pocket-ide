@@ -58,6 +58,7 @@ import com.jarves.mh.runtime.AntigravityAuthController
 import com.jarves.mh.runtime.AntigravityAuthState
 import com.jarves.mh.runtime.AntigravityAuthStatus
 import com.jarves.mh.runtime.AntigravityRuntimeBridge
+import com.jarves.mh.runtime.ANTIGRAVITY_SIGN_IN_MESSAGE
 import com.jarves.mh.runtime.NativeSpawnProcess
 import com.jarves.mh.runtime.RuntimeInstallProgress
 import com.jarves.mh.runtime.RuntimeInstaller
@@ -5410,7 +5411,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _state.value.isRunning &&
                 (_state.value.activeSessionId == null || _state.value.activeSessionId == event.sessionId)
         if (event is RuntimeEvent.SessionFailed && _state.value.agentKind == AgentKind.ANTIGRAVITY &&
-            (event.reason.contains("sign-in", true) || event.reason.contains("authentication", true))) {
+            event.reason == ANTIGRAVITY_SIGN_IN_MESSAGE) {
             antigravityAuthController.invalidateSession(event.reason)
         }
         if (event is RuntimeEvent.SessionFailed && retryWithNextApiKey(event)) return

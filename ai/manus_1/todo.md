@@ -29,3 +29,34 @@ Verify on-device that the root and workspace navigation pills glide to the selec
 Verify that labels are absent, each oval is centered behind its icon with no transient ripple border, and holding an icon for about half a second then dragging moves the oval and snaps to the nearest section.
 
 Verify that long-pressing a file or folder produces haptic feedback and visibly opens the bottom action sheet above the closed drawer. Verify the Open files heading is white and larger, and its trailing arrow collapses and expands all open-file rows and actions.
+
+## Antigravity auth/reconnect investigation
+
+Research is complete and recorded in `ai/manus_1/antigravity-official-research.md`; implementation is not started. Before any commit, port and test the verified official fixes while preserving current Pocket behavior.
+
+Validation scenarios to add or execute:
+
+- Start login with no output and confirm the UI exits to a recoverable error within the chosen timeout; retry login after cancellation and confirm no old PTY/process blocks the new attempt.
+- Complete Google OAuth for an account that displays the license picker. Confirm the picker is answered once, the picker itself is not treated as signed in, the full credential/state directory settles, and headless `agy models` verification is required before `SIGNED_IN`.
+- Simulate/parse an ineligible account and confirm it reports a useful error without setting the account connected.
+- Simulate a network/DNS failure containing stale auth text and confirm the account remains signed in and the UI reports a network problem.
+- Simulate quota and unavailable-model errors with auth text in the diagnostic tail and confirm the account is not invalidated.
+- Simulate each official stale-conversation error (`project associated ... no longer valid`, `references unknown project`, `trajectory not found for conversation`) and confirm the saved conversation ID is cleared so the next request uses a new project/conversation. Confirm an ordinary `conversation not found` warning is not cleared unnecessarily.
+- After explicit disconnect, verify the credential is absent, any auth process is gone, the saved account and Antigravity conversations are cleared, and a fresh login can reconnect.
+- Verify a successful stream-json result finishes the session even if agy keeps its input loop alive, and verify stop/timeout cleanup does not leave an orphan process.
+
+Environment limitation remains: local Android Gradle compilation may be unavailable without Android SDK/`ANDROID_HOME`; run `git diff --check` and available focused JVM tests/static checks regardless.
+
+
+## Antigravity implementation checklist (2026-12-15)
+- [x] Apply official credential persistence and sign-in lifecycle fixes.
+- [x] Handle Google AI Pro/new-model license picker once and reject ineligible accounts.
+- [x] Add credential settle wait, clean quit, headless sign-in verification, and auto-update suppression.
+- [x] Add stale-conversation reset with conservative markers.
+- [x] Preserve network precedence and raw-error-first quota/model classification.
+- [x] Bound login duration and force-clean canceled/failed auth processes.
+- [x] Prevent MainViewModel from invalidating auth on non-definitive failures.
+- [x] Add focused regression tests.
+- [x] Run `git diff --check`.
+- [ ] Run Android/Gradle tests in GitHub Actions because local sandbox has no Android SDK.
+- [ ] Commit, push to `origin/main`, dispatch `.github/workflows/generate-app.yml`, and inspect the resulting run/artifact.
