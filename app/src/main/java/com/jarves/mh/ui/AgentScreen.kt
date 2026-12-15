@@ -332,13 +332,12 @@ fun AgentScreen(
     // ── Live connection status calculations ──
     val isAntigravity = state.agentKind == AgentKind.ANTIGRAVITY
     val antigravityTesting = isAntigravity && state.apiPingStatus == ApiPingStatus.PINGING
-    val antigravityHelloFailed = isAntigravity && state.apiPingStatus == ApiPingStatus.FAILED
     val pillLoading = antigravityTesting || (!isAntigravity && state.apiPingStatus == ApiPingStatus.PINGING)
 
     val (dot, label, pillBg) = if (isAntigravity) {
         when {
             antigravityTesting -> Triple(PocketOrange, stringResource(R.string.agent_status_testing), PocketOrange.copy(alpha = 0.13f))
-            state.antigravityAuth.status != AntigravityAuthStatus.SIGNED_IN || antigravityHelloFailed ->
+            state.antigravityAuth.status != AntigravityAuthStatus.SIGNED_IN ->
                 Triple(MaterialTheme.colorScheme.error, stringResource(R.string.agent_status_attention), MaterialTheme.colorScheme.error.copy(alpha = 0.12f))
             else -> Triple(Color(0xFF58C9A3), stringResource(R.string.agent_status_online), Color(0xFF58C9A3).copy(alpha = 0.13f))
         }

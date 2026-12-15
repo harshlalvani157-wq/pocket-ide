@@ -90,3 +90,12 @@ Environment limitation remains: local Android Gradle compilation may be unavaila
 - [x] Stop telling authenticated users to reconnect when only the runtime probe failed.
 - [x] Validate XML and `git diff --check`.
 - [x] Receive authorization to commit, push, and start a new APK build.
+
+
+## Code-review correction: model sync/status (2026-12-15)
+- [x] Port official Antigravity model-list parsing for bullets and parenthesized IDs.
+- [x] Persist and restore the last successful Antigravity model list.
+- [x] Separate signed-in account status from runtime hello-probe health in the Agent status pill.
+- [x] Add parser regression coverage.
+- [x] Run `git diff --check` and XML validation.
+- [ ] Commit, push, and start an APK build after explicit authorization.

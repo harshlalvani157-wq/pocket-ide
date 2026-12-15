@@ -246,4 +246,19 @@ class AntigravityBridgeTest {
         assertTrue("Do not create project output" in prompt)
         assertTrue(prompt.endsWith("Create hello.py"))
     }
+
+    @Test
+    fun `parses official model list bullets and display name rows`() {
+        assertEquals(
+            listOf("gemini-3.8-flash-medium", "claude-sonnet-4-6", "gemini-4-argon"),
+            parseAntigravityModelList(
+                sequenceOf(
+                    "Available models:",
+                    "* Gemini Flash (gemini-3.8-flash-medium)",
+                    "- Claude Sonnet (claude-sonnet-4-6)",
+                    "• gemini-4-argon",
+                ),
+            ),
+        )
+    }
 }

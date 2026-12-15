@@ -521,6 +521,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ),
             antigravityModel = preferences.antigravityModel,
             antigravityEffort = preferences.antigravityEffort,
+            antigravityModels = preferences.antigravityModels,
             themeMode = runCatching { com.jarves.mh.ui.theme.AppThemeMode.valueOf(preferences.themeMode.uppercase()) }
                 .getOrDefault(com.jarves.mh.ui.theme.AppThemeMode.DARK),
             codeServerUiScale = preferences.codeServerUiScale,
@@ -2937,12 +2938,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     check(exit == 0) {
                         antigravityFriendlyError("agy models exited with code $exit", output)
                     }
-                    output.lineSequence()
-                        .map { sanitizeTerminalOutput(it).trim() }
-                        .mapNotNull { line -> line.split(Regex("\\s+"), limit = 2).firstOrNull() }
-                        .filter { it.matches(Regex("[a-z0-9][a-z0-9._-]+")) && it.contains('-') }
-                        .distinct()
-                        .toList()
+                    parseAntigravityModelList(output.lineSequence().map(::sanitizeTerminalOutput))
                         .also { check(it.isNotEmpty()) { str(R.string.vm_antigravity_no_models) } }
                 } finally {
                     if (process.isAlive) process.destroyForcibly()
@@ -2963,6 +2959,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             val selectedEffort = antigravityEffortFromModel(selected) ?: current.antigravityEffort
                             preferences.antigravityModel = selected
                             preferences.antigravityEffort = selectedEffort
+                            preferences.antigravityModels = models
+                            preferences.antigravityModelsRefreshedMillis = System.currentTimeMillis()
                             current.copy(
                                 antigravityModelsLoading = false,
                                 antigravityModels = models,
@@ -5872,4 +5870,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         private const val TEST_OPENROUTER_BASE_URL = "https://openrouter.ai/api"
         private const val TEST_OPENROUTER_MODEL = "stealth/ox-alpha"
     }
+}
+
+/**
+ * Pulls model IDs out of `agy models` output. Supports bullets, headers, and
+ * display-name rows such as `Gemini Flash (gemini-3.8-flash-medium)`.
+ */
+internal fun parseAntigravityModelList(lines: Sequence<String>): List<String> {
+    val id = Regex("[a-z0-9][a-z0-9._-]*[a-z0-9]")
+    val inParentheses = Regex("\\(([a-z0-9][a-z0-9._-]*[a-z0-9])\\)")
+    return lines.mapNotNull { raw ->
+        val line = raw.trim().trimStart('*', '-', '•', '>', '·', ' ', '\t').trim()
+        if (line.isEmpty() || line.endsWith(":" ) || line.startsWith("error", ignoreCase = true)) {
+            return@mapNotNull null
+        }
+        inParentheses.find(line)?.groupValues?.get(1)?.takeIf { it.contains('-') }
+            ?: line.split(Regex("\\s+"), limit = 2).first().takeIf { token ->
+                id.matches(token) && token.contains('-')
+            }
+    }.distinct().toList()
 }
