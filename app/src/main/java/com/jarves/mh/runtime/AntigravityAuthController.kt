@@ -36,7 +36,9 @@ class AntigravityAuthController(
     private fun str(@androidx.annotation.StringRes id: Int, vararg args: Any): String = AppStrings.get(context, id, *args)
     private val authOutput = File(context.cacheDir, "antigravity-auth-output.log")
     private val logoutOutput = File(context.cacheDir, "antigravity-logout-output.log")
+    private val authLogDirectory = File(context.filesDir, "logs/antigravity")
     @Volatile private var process: Process? = null
+    @Volatile private var activeAuthLog: File? = null
     @Volatile private var codeSubmitted = false
     private val verificationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var verificationJob: Job? = null
@@ -72,6 +74,9 @@ class AntigravityAuthController(
         mutableState.value = AntigravityAuthState(AntigravityAuthStatus.STARTING, message = str(R.string.rt_agy_starting))
         codeSubmitted = false
         authOutput.delete()
+        val authLog = createAuthLogFile(authLogDirectory)
+        activeAuthLog = authLog
+        appendAuthLog(authLog, "login_start installed=${installer.isAgentInstalled(com.jarves.mh.model.AgentKind.ANTIGRAVITY)}")
         val runtime = installer.installedRuntime()
         val workspace = java.io.File(context.filesDir, "workspaces/antigravity-auth").apply { mkdirs() }
         val running = installer.process(
@@ -105,14 +110,22 @@ class AntigravityAuthController(
         var privacyScreenCompleted = false
         var workspaceTrustCompleted = false
         var licenseAnswered = false
+        var menuSeenAtMillis = 0L
+        var lastHeartbeatAtMillis = System.currentTimeMillis()
         val loginDeadlineMillis = System.currentTimeMillis() + LOGIN_TIMEOUT_MILLIS
         try {
             while (running.isAlive || native.outputFile.length() > offset) {
                 if (System.currentTimeMillis() >= loginDeadlineMillis) {
+                    appendAuthLog(authLog, "login_timeout status=${mutableState.value.status} output_bytes=$offset process_alive=${running.isAlive}")
                     error("Antigravity sign-in timed out. Start sign-in again.")
                 }
                 val available = native.outputFile.length() - offset
                 if (available <= 0) {
+                    val now = System.currentTimeMillis()
+                    if (now - lastHeartbeatAtMillis >= AUTH_LOG_HEARTBEAT_MILLIS) {
+                        appendAuthLog(authLog, "waiting status=${mutableState.value.status} output_bytes=$offset process_alive=${running.isAlive}")
+                        lastHeartbeatAtMillis = now
+                    }
                     delay(80)
                     continue
                 }
@@ -123,7 +136,9 @@ class AntigravityAuthController(
                 }
                 if (count <= 0) continue
                 offset += count
-                output.append(bytes.decodeToString(0, count))
+                val chunk = bytes.decodeToString(0, count)
+                output.append(chunk)
+                appendAuthLog(authLog, "output ${sanitizeAuthLog(chunk)}")
                 val clean = sanitizeTerminalOutput(output.toString()).takeLast(40_000)
                 // Antigravity's renderer asks a real terminal for DEC mode and
                 // Kitty keyboard-protocol status before it paints its UI, and it
@@ -138,13 +153,17 @@ class AntigravityAuthController(
                     running.outputStream.flush()
                     handshakeReplies++
                     lastHandshakeReplyLength = output.length
+                    appendAuthLog(authLog, "terminal_handshake_reply count=$handshakeReplies")
                 }
-                if (handshakeReplies > 0 &&
-                    !loginMenuAdvanced &&
+                if (!loginMenuAdvanced &&
                     clean.contains("Select login method", true) &&
-                    clean.contains("> 1. Google OAuth", true) &&
+                    clean.contains("1. Google OAuth", true) &&
                     extractGoogleOAuthUrl(clean) == null
                 ) {
+                    if (menuSeenAtMillis == 0L) menuSeenAtMillis = System.currentTimeMillis()
+                    if (handshakeReplies == 0 && System.currentTimeMillis() - menuSeenAtMillis < LOGIN_MENU_FALLBACK_DELAY_MILLIS) {
+                        continue
+                    }
                     // agy's TUI (Ink) runs the PTY in raw mode. In raw mode
                     // the kernel does not translate CR to LF, so we must send
                     // the byte Ink treats as the Enter key (0x0A) explicitly.
@@ -154,6 +173,7 @@ class AntigravityAuthController(
                     running.outputStream.write("\r\n".toByteArray())
                     running.outputStream.flush()
                     loginMenuAdvanced = true
+                    appendAuthLog(authLog, "login_menu_select google_oauth handshake_replies=$handshakeReplies")
                     if (mutableState.value.status == AntigravityAuthStatus.STARTING) {
                         mutableState.value = mutableState.value.copy(
                             message = str(R.string.rt_agy_oauth_selected),
@@ -162,6 +182,7 @@ class AntigravityAuthController(
                 }
                 val url = extractGoogleOAuthUrl(clean)
                 if (url != null && mutableState.value.authorizationUrl == null) {
+                    appendAuthLog(authLog, "oauth_url_detected")
                     mutableState.value = AntigravityAuthState(
                         AntigravityAuthStatus.AWAITING_CODE,
                         authorizationUrl = url,
@@ -181,6 +202,7 @@ class AntigravityAuthController(
                     running.outputStream.write("\r\n".toByteArray())
                     running.outputStream.flush()
                     licenseAnswered = true
+                    appendAuthLog(authLog, "license_prompt_accepted")
                     mutableState.value = mutableState.value.copy(
                         message = str(R.string.rt_agy_selecting_license),
                     )
@@ -191,6 +213,7 @@ class AntigravityAuthController(
                     error(str(R.string.rt_agy_account_ineligible, reason.ifBlank { "-" }))
                 }
                 if (isSignedInScreen(clean, licensePromptAt)) {
+                    appendAuthLog(authLog, "signed_in_screen_detected credential_file=${hasOfficialCredential()}")
                     val email = extractSignedInEmail(clean)
                     mutableState.value = AntigravityAuthState(
                         AntigravityAuthStatus.COMPLETING,
@@ -212,12 +235,14 @@ class AntigravityAuthController(
                     }
                     if (running.isAlive) running.destroy()
                     if (!credentialSettled || !hasOfficialCredential()) {
+                        appendAuthLog(authLog, "credential_not_settled settled=$credentialSettled credential_file=${hasOfficialCredential()}")
                         onSignedInChanged(false, null)
                         mutableState.value = AntigravityAuthState(
                             AntigravityAuthStatus.ERROR,
                             message = str(R.string.rt_agy_sign_in_not_kept),
                         )
                     } else {
+                        appendAuthLog(authLog, "login_success email_present=${email != null}")
                         onSignedInChanged(true, email)
                         mutableState.value = AntigravityAuthState(
                             AntigravityAuthStatus.SIGNED_IN,
@@ -294,6 +319,7 @@ class AntigravityAuthController(
                 error(str(R.string.rt_agy_closed_early, exit))
             }
         } catch (error: Throwable) {
+            appendAuthLog(authLog, "login_error type=${error::class.simpleName} message=${sanitizeAuthLog(error.message.orEmpty())}")
             if (mutableState.value.status != AntigravityAuthStatus.SIGNED_IN) {
                 mutableState.value = AntigravityAuthState(
                     AntigravityAuthStatus.ERROR,
@@ -301,6 +327,7 @@ class AntigravityAuthController(
                 )
             }
         } finally {
+            appendAuthLog(authLog, "login_end status=${mutableState.value.status} process_alive=${running.isAlive} output_bytes=$offset")
             if (running.isAlive) {
                 running.destroy()
                 repeat(PROCESS_STOP_WAIT_STEPS) {
@@ -379,6 +406,7 @@ class AntigravityAuthController(
         // the Enter key. LF alone inserts/repaints a line without submitting it.
         running.outputStream.write((value + "\r\n").toByteArray())
         running.outputStream.flush()
+        activeAuthLog?.let { appendAuthLog(it, "oauth_code_submitted length=${value.length}") }
         codeSubmitted = true
         mutableState.value = mutableState.value.copy(
             status = AntigravityAuthStatus.COMPLETING,
@@ -423,12 +451,14 @@ class AntigravityAuthController(
     }
 
     fun cancel() {
+        activeAuthLog?.let { appendAuthLog(it, "login_canceled") }
         verificationJob?.cancel()
         process?.let {
             runCatching { it.destroy() }
             runCatching { if (it.isAlive) it.destroyForcibly() }
         }
         process = null
+        activeAuthLog = null
         codeSubmitted = false
         mutableState.value = AntigravityAuthState(AntigravityAuthStatus.SIGNED_OUT)
     }
@@ -535,6 +565,34 @@ private val GOOGLE_OAUTH_URL = Regex(
 )
 
 private const val TERMINAL_HANDSHAKE_REPLY = "\u001B[?2026;1\$y\u001B[?2027;1\$y\u001B[?1u\n"
+
+private const val AUTH_LOG_HEARTBEAT_MILLIS = 5_000L
+private const val LOGIN_MENU_FALLBACK_DELAY_MILLIS = 1_500L
+private const val MAX_AUTH_LOG_BYTES = 2L * 1024L * 1024L
+
+private fun createAuthLogFile(directory: File): File {
+    directory.mkdirs()
+    return File(directory, "login-${System.currentTimeMillis()}.log").apply {
+        writeText("Pocket IDE Antigravity login log\n")
+    }
+}
+
+private fun sanitizeAuthLog(value: String): String = sanitizeTerminalOutput(value)
+    .replace(Regex("https://accounts\\.google\\.com/\\S+"), "[oauth-url-redacted]")
+    .replace(Regex("(?i)(authorization\\s+code|verification\\s+code)(\\s*[:=]?\\s*)\\S+"), "$1$2[redacted]")
+    .replace(Regex("\\s+"), " ")
+    .trim()
+    .take(4_000)
+
+private fun appendAuthLog(file: File, message: String) {
+    runCatching {
+        file.appendText("[${System.currentTimeMillis()}] $message\n")
+        if (file.length() > MAX_AUTH_LOG_BYTES) {
+            val retained = file.readBytes().takeLast((MAX_AUTH_LOG_BYTES / 2).toInt()).toByteArray()
+            file.writeBytes("[log truncated]\n".toByteArray() + retained)
+        }
+    }
+}
 
 private val AUTH_ANSI = Regex("\\u001B(?:\\][^\\u0007]*(?:\\u0007|\\u001B\\\\)|\\[[0-?]*[ -/]*[@-~]|[()][A-Z0-9])")
 private fun sanitizeTerminalOutput(text: String): String = text

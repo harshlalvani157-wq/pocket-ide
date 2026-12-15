@@ -99,3 +99,13 @@ Environment limitation remains: local Android Gradle compilation may be unavaila
 - [x] Add parser regression coverage.
 - [x] Run `git diff --check` and XML validation.
 - [ ] Commit, push, and start an APK build after explicit authorization.
+
+
+## Persistent Antigravity login diagnostics (2026-12-15)
+- [x] Create app-private `files/logs/antigravity/` automatically.
+- [x] Save redacted per-attempt login output and lifecycle milestones.
+- [x] Add idle heartbeat records so silent hangs can be diagnosed.
+- [x] Record OAuth submission timing without recording the code.
+- [x] Add a guarded fallback for a missing terminal handshake at the login menu.
+- [x] Run `git diff --check`; Gradle test attempted but blocked by missing Android SDK configuration.
+- [ ] Commit, push, and start an APK build after explicit authorization.

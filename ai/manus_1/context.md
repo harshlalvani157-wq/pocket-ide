@@ -26,3 +26,7 @@ Fresh-device review found that `autoPingApi()` launched the full Antigravity hel
 
 ## Code-review correction: model sync and status separation (2026-12-15)
 The review confirmed a fork regression against official Mobile Harness behavior: Pocket IDE parsed only the first whitespace token from `agy models` output, so bullet rows and `Display Name (model-id)` rows produced no valid IDs. The local patch ports the official parser, persists/restores the successful model list and refresh timestamp, and adds regression coverage. The Agent status pill now reflects Google authentication independently from a failed runtime hello probe; probe diagnostics remain visible in the connection message. These changes are local and not yet committed or pushed.
+
+
+## Persistent Antigravity login diagnostics (2026-12-15)
+The latest on-device report says login sometimes remains busy without a useful failure. The local correction now creates timestamped redacted per-attempt logs under the app-private `files/logs/antigravity/` directory, records lifecycle milestones, OAuth-code submission length (never the code), output chunks, five-second idle heartbeats, timeout/error state, and process status, with a 2 MB cap. The temporary raw PTY file remains ephemeral. A guarded 1.5-second fallback advances the Google OAuth menu if the expected terminal handshake never arrives. Local whitespace/static checks pass; Android Gradle tests remain unavailable because the sandbox has no Android SDK path. These changes are local and not yet committed or pushed.
