@@ -14,3 +14,7 @@ The first Antigravity fix build failed during `compileOnlineDebugKotlin` because
 
 ## Auth latency correction (2026-12-15)
 Review of the successful APK found the remaining slow path after OAuth: credential settling could consume 20 seconds and headless `agy models` verification could consume 90 seconds, while clean quit could add 10 seconds. Reduced these bounded waits to 10 seconds settle, 1.5 seconds stable, 15 seconds verification, and 3 seconds quit; the overall interactive login deadline is now 3 minutes. Unknown verification remains non-destructive and only an explicit signed-out result rejects the login. XML and `git diff --check` validation passed locally. This correction is not yet pushed or included in an APK.
+
+
+## Deeper auth latency correction (2026-12-15)
+The previous timing reduction still left `verifySignIn()` on the synchronous login path, so every successful OAuth waited for a second Antigravity CLI startup. The new local correction reports success immediately after the official credential is settled and exists, then runs headless verification in a background coroutine. Only an explicit signed-out result revokes the account; slow, unknown, or network verification does not block or sign the user out. Manual cancellation/logout cancels the verification job. `git diff --check` passed. The previous APK run `49492678616` passed, but this deeper correction is not yet pushed or in an APK.

@@ -5,13 +5,17 @@ import com.jarves.mh.R
 import com.jarves.mh.ui.AppStrings
 import java.io.File
 import java.io.RandomAccessFile
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.launch
 
 /** Drives only agy's official interactive OAuth flow; it never reads the resulting credentials. */
 class AntigravityAuthController(
@@ -34,6 +38,8 @@ class AntigravityAuthController(
     private val logoutOutput = File(context.cacheDir, "antigravity-logout-output.log")
     @Volatile private var process: Process? = null
     @Volatile private var codeSubmitted = false
+    private val verificationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var verificationJob: Job? = null
 
     init {
         // Remove output left by an app/process crash before starting a new OAuth flow.
@@ -195,7 +201,7 @@ class AntigravityAuthController(
                     // discard a token without them, so killing agy right away left
                     // every later task with "authentication required". Let it
                     // settle, then quit cleanly. PocketDev never reads that state.
-                    awaitCredentialSettled(running)
+                    val credentialSettled = awaitCredentialSettled(running)
                     runCatching {
                         running.outputStream.write("/quit\r\n".toByteArray())
                         running.outputStream.flush()
@@ -205,9 +211,7 @@ class AntigravityAuthController(
                         delay(100)
                     }
                     if (running.isAlive) running.destroy()
-                    // Confirm the sign-in works the way tasks use agy: headless,
-                    // without a terminal, before calling the account connected.
-                    if (verifySignIn(runtime) == AntigravitySignInCheck.SIGNED_OUT) {
+                    if (!credentialSettled || !hasOfficialCredential()) {
                         onSignedInChanged(false, null)
                         mutableState.value = AntigravityAuthState(
                             AntigravityAuthStatus.ERROR,
@@ -220,6 +224,19 @@ class AntigravityAuthController(
                             message = email?.let { str(R.string.rt_agy_connected_as, it) } ?: str(R.string.rt_agy_google_connected),
                             accountEmail = email,
                         )
+                        // Do not hold the OAuth flow open on a second CLI startup.
+                        // A slow network/runtime probe must not make a successful login
+                        // look stuck; only an explicit signed-out result can revoke it.
+                        verificationJob?.cancel()
+                        verificationJob = verificationScope.launch {
+                            if (verifySignIn(runtime) == AntigravitySignInCheck.SIGNED_OUT) {
+                                onSignedInChanged(false, null)
+                                mutableState.value = AntigravityAuthState(
+                                    AntigravityAuthStatus.ERROR,
+                                    message = str(R.string.rt_agy_sign_in_not_kept),
+                                )
+                            }
+                        }
                     }
                     break
                 }
@@ -300,7 +317,7 @@ class AntigravityAuthController(
     }
 
     /** Waits until agy has written its credential file and stopped changing it. */
-    private suspend fun awaitCredentialSettled(running: Process) {
+    private suspend fun awaitCredentialSettled(running: Process): Boolean {
         val credential = officialCredentialFile()
         var lastSignature = -1L to -1L
         var stableSince = 0L
@@ -320,9 +337,10 @@ class AntigravityAuthController(
                 lastSignature = signature
                 stableSince = now
             } else if (signature.first > 0L && now - stableSince >= CREDENTIAL_STABLE_MS) {
-                return
+                return true
             }
         }
+        return credential.isFile
     }
 
     private suspend fun verifySignIn(runtime: InstalledRuntime): AntigravitySignInCheck = runCatching {
@@ -369,6 +387,7 @@ class AntigravityAuthController(
     }
 
     suspend fun logout() = withContext(Dispatchers.IO) {
+        verificationJob?.cancel()
         process?.destroy()
         val previousEmail = mutableState.value.accountEmail
         mutableState.value = AntigravityAuthState(
@@ -404,6 +423,7 @@ class AntigravityAuthController(
     }
 
     fun cancel() {
+        verificationJob?.cancel()
         process?.let {
             runCatching { it.destroy() }
             runCatching { if (it.isAlive) it.destroyForcibly() }

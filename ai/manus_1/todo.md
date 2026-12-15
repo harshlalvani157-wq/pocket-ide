@@ -73,3 +73,11 @@ Environment limitation remains: local Android Gradle compilation may be unavaila
 - [x] Reduce bounded settle, quit, verification, and total-login waits without treating network uncertainty as signed out.
 - [x] Validate XML and `git diff --check`.
 - [ ] Push this latency correction and start a new APK build after explicit authorization.
+
+
+## Deeper auth latency correction (2026-12-15)
+- [x] Identify that synchronous second-process verification remained on the critical login path.
+- [x] Move headless verification to a cancellable background job after credential-backed sign-in.
+- [x] Keep explicit signed-out revocation while allowing unknown/network results to remain connected.
+- [x] Run `git diff --check` and verify the previous APK action passed.
+- [ ] Obtain authorization to push this new correction and start another APK build.
