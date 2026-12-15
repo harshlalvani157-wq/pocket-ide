@@ -81,3 +81,12 @@ Environment limitation remains: local Android Gradle compilation may be unavaila
 - [x] Keep explicit signed-out revocation while allowing unknown/network results to remain connected.
 - [x] Run `git diff --check` and verify the previous APK action passed.
 - [ ] Obtain authorization to push this new correction and start another APK build.
+
+
+## Fresh-device model/probe correction (2026-12-15)
+- [x] Identify automatic Antigravity hello after startup/onboarding as the source of fresh-device delay.
+- [x] Stop automatic Antigravity probes; keep the probe manual and bounded.
+- [x] Add signed-in gating, timeout, output diagnostics, and force cleanup to model sync.
+- [x] Stop telling authenticated users to reconnect when only the runtime probe failed.
+- [x] Validate XML and `git diff --check`.
+- [x] Receive authorization to commit, push, and start a new APK build.

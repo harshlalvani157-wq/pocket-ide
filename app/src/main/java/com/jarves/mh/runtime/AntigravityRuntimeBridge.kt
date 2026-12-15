@@ -154,7 +154,7 @@ private fun antigravityToolOutput(value: String): String {
 }
 
 /** Official Antigravity CLI bridge. OAuth and credentials remain owned by agy. */
-private const val HELLO_TIMEOUT_MILLIS = 90_000L
+private const val HELLO_TIMEOUT_MILLIS = 20_000L
 
 /**
  * Stream-json's result event is terminal, but agy may keep its input loop alive

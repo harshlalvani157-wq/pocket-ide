@@ -59,6 +59,7 @@ import com.jarves.mh.runtime.AntigravityAuthState
 import com.jarves.mh.runtime.AntigravityAuthStatus
 import com.jarves.mh.runtime.AntigravityRuntimeBridge
 import com.jarves.mh.runtime.ANTIGRAVITY_SIGN_IN_MESSAGE
+import com.jarves.mh.runtime.antigravityFriendlyError
 import com.jarves.mh.runtime.NativeSpawnProcess
 import com.jarves.mh.runtime.RuntimeInstallProgress
 import com.jarves.mh.runtime.RuntimeInstaller
@@ -127,6 +128,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -2904,11 +2906,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshAntigravityModels() {
         if (_state.value.antigravityModelsLoading || !installer.isAgentInstalled(AgentKind.ANTIGRAVITY)) return
+        if (_state.value.antigravityAuth.status != AntigravityAuthStatus.SIGNED_IN) {
+            _state.update { it.copy(toastMessage = str(R.string.vm_antigravity_sign_in_first)) }
+            return
+        }
         _state.update { it.copy(antigravityModelsLoading = true) }
         viewModelScope.launch(Dispatchers.IO) {
             val result = runCatching {
                 val runtime = installer.installedRuntime()
                 val workspace = File(getApplication<Application>().filesDir, "workspaces/antigravity-models").apply { mkdirs() }
+                val outputFile = File(getApplication<Application>().cacheDir, "antigravity-models-${System.nanoTime()}.log")
                 val process = installer.process(
                     runtime.proot,
                     runtime.rootfs,
@@ -2917,17 +2924,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     listOf(com.jarves.mh.runtime.RuntimeInstaller.AGY_GUEST_PATH, "models"),
                     guestWorkspacePath = "/workspace/antigravity-models",
                     emulateHardLinks = false,
+                    outputFile = outputFile,
                 )
-                while (process.isAlive) delay(50)
-                check(process.waitFor() == 0) { str(R.string.vm_antigravity_list_models_failed) }
-                val output = (process as? NativeSpawnProcess)?.outputFile?.readTailText(MAX_PROCESS_OUTPUT_BYTES).orEmpty()
-                output.lineSequence()
-                    .map { sanitizeTerminalOutput(it).trim() }
-                    .mapNotNull { line -> line.split(Regex("\\s+"), limit = 2).firstOrNull() }
-                    .filter { it.matches(Regex("[a-z0-9][a-z0-9._-]+")) }
-                    .distinct()
-                    .toList()
-                    .also { check(it.isNotEmpty()) { str(R.string.vm_antigravity_no_models) } }
+                try {
+                    val finished = withTimeoutOrNull(20_000L) {
+                        while (process.isAlive) delay(50)
+                        true
+                    } ?: false
+                    val output = outputFile.readTailText(MAX_PROCESS_OUTPUT_BYTES)
+                    check(finished) { "Antigravity model sync timed out. The account is connected; try again." }
+                    val exit = process.waitFor()
+                    check(exit == 0) {
+                        antigravityFriendlyError("agy models exited with code $exit", output)
+                    }
+                    output.lineSequence()
+                        .map { sanitizeTerminalOutput(it).trim() }
+                        .mapNotNull { line -> line.split(Regex("\\s+"), limit = 2).firstOrNull() }
+                        .filter { it.matches(Regex("[a-z0-9][a-z0-9._-]+")) && it.contains('-') }
+                        .distinct()
+                        .toList()
+                        .also { check(it.isNotEmpty()) { str(R.string.vm_antigravity_no_models) } }
+                } finally {
+                    if (process.isAlive) process.destroyForcibly()
+                    outputFile.delete()
+                }
             }
             withContext(Dispatchers.Main) {
                 _state.update { current ->
@@ -3118,11 +3138,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Background check at startup/after setup. Skips Claude subscriptions: their test boots Claude
-     * Code (about a minute of heavy work on older phones), so it only runs when the user taps Test.
+     * Background check at startup/after setup. Antigravity is intentionally excluded: its
+     * authenticated model probe can take a long time on a fresh phone, so it only runs when the
+     * user taps Test and must never make a successful login look stuck.
      */
     private fun autoPingApi() {
         val profile = _state.value.provider
+        if (_state.value.agentKind == AgentKind.ANTIGRAVITY) return
         if (_state.value.agentKind == AgentKind.CLAUDE_CODE && profile.kind == ProviderKind.CLAUDE) return
         pingApi()
     }
@@ -3216,6 +3238,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun helloFailureMessage(raw: String): String {
         val value = raw.replace(Regex("\\s+"), " ").trim()
+        if (_state.value.antigravityAuth.status == AntigravityAuthStatus.SIGNED_IN &&
+            (value.contains("sign-in", true) || value.contains("not signed in", true) ||
+                value.contains("authentication", true))
+        ) {
+            return str(R.string.vm_antigravity_probe_failed_connected)
+        }
         return when {
             value.contains("not installed", true) -> str(R.string.vm_antigravity_cli_missing)
             value.contains("sign-in", true) || value.contains("not signed in", true) ||

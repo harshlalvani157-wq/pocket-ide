@@ -64,6 +64,7 @@
     <string name="vm_antigravity_working">Antigravity is Working!</string>
     <string name="vm_antigravity_cli_missing">Antigravity CLI is not installed. Install it from the Coding agent section.</string>
     <string name="vm_antigravity_reconnect">Antigravity needs Google sign-in. Reconnect from the Google connection section.</string>
+    <string name="vm_antigravity_probe_failed_connected">Google is connected, but Antigravity did not complete the runtime probe. Try again or refresh models.</string>
     <string name="vm_antigravity_no_answer">Antigravity did not answer. Try again.</string>
     <string name="vm_main_chat">Main chat</string>
     <string name="vm_new_chat">New chat</string>
