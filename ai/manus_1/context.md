@@ -6,3 +6,11 @@
 - `MainViewModel` now invalidates persisted Antigravity auth only for the stable classified sign-in message, not generic words such as authentication in quota, model, network, or stale-conversation failures.
 - Added focused regression tests for license picker, ineligible account, network/auth precedence, quota/model precedence, stale-conversation markers, and unknown headless sign-in checks.
 - `git diff --check` passed. Local Gradle test execution was attempted with `bash ./gradlew test --tests com.jarves.mh.runtime.AntigravityBridgeTest --no-daemon`, but this sandbox has no Android SDK (`ANDROID_HOME`/`local.properties` SDK path missing); CI remains the authoritative Android build validation.
+
+
+## APK failure correction (2026-12-15)
+The first Antigravity fix build failed during `compileOnlineDebugKotlin` because four new controller references had no default Android string resources: `rt_agy_selecting_license`, `rt_agy_account_ineligible`, `rt_agy_checking_sign_in`, and `rt_agy_sign_in_not_kept`. Added all four to `values/strings_runtime.xml`; XML parsing and `git diff --check` passed. Correction commit `4aa9b66` was pushed to `origin/main`. Replacement manual workflow run `49491157468` targets that commit and is currently in progress; the push-triggered duplicate was cancelled by workflow concurrency.
+
+
+## Auth latency correction (2026-12-15)
+Review of the successful APK found the remaining slow path after OAuth: credential settling could consume 20 seconds and headless `agy models` verification could consume 90 seconds, while clean quit could add 10 seconds. Reduced these bounded waits to 10 seconds settle, 1.5 seconds stable, 15 seconds verification, and 3 seconds quit; the overall interactive login deadline is now 3 minutes. Unknown verification remains non-destructive and only an explicit signed-out result rejects the login. XML and `git diff --check` validation passed locally. This correction is not yet pushed or included in an APK.

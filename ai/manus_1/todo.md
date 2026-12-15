@@ -60,3 +60,16 @@ Environment limitation remains: local Android Gradle compilation may be unavaila
 - [x] Run `git diff --check`.
 - [ ] Run Android/Gradle tests in GitHub Actions because local sandbox has no Android SDK.
 - [ ] Commit, push to `origin/main`, dispatch `.github/workflows/generate-app.yml`, and inspect the resulting run/artifact.
+
+
+## APK retry status (2026-12-15)
+- [x] Diagnose failed run `49490601946`: missing four Antigravity string resource IDs.
+- [x] Add default resources, validate XML and whitespace, commit `4aa9b66`, and push.
+- [x] Dispatch replacement onlineDebug workflow `49491157468`; it is currently in progress.
+
+
+## Auth latency correction (2026-12-15)
+- [x] Review successful build and identify post-OAuth waits as the remaining latency source.
+- [x] Reduce bounded settle, quit, verification, and total-login waits without treating network uncertainty as signed out.
+- [x] Validate XML and `git diff --check`.
+- [ ] Push this latency correction and start a new APK build after explicit authorization.

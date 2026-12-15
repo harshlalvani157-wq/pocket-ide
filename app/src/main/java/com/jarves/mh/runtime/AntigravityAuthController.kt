@@ -472,11 +472,11 @@ private val AGY_SIGNED_OUT_MARKERS = listOf(
     "not signed in",
 )
 
-private const val CREDENTIAL_SETTLE_TIMEOUT_MS = 20_000L
-private const val CREDENTIAL_STABLE_MS = 5_000L
-private const val QUIT_WAIT_STEPS = 100 // 10 seconds
-private const val SIGN_IN_CHECK_TIMEOUT_MS = 90_000L
-private const val LOGIN_TIMEOUT_MILLIS = 10 * 60_000L
+private const val CREDENTIAL_SETTLE_TIMEOUT_MS = 10_000L
+private const val CREDENTIAL_STABLE_MS = 1_500L
+private const val QUIT_WAIT_STEPS = 30 // 3 seconds
+private const val SIGN_IN_CHECK_TIMEOUT_MS = 15_000L
+private const val LOGIN_TIMEOUT_MILLIS = 3 * 60_000L
 private const val PROCESS_STOP_WAIT_STEPS = 20
 private const val PROCESS_STOP_WAIT_DELAY_MILLIS = 50L
 
