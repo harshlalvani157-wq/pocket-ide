@@ -133,3 +133,10 @@ Environment limitation remains: local Android Gradle compilation may be unavaila
 - [x] Keep the 20-second startup timeout while allowing browser/code entry to remain active.
 - [x] Add a separate bounded timeout after code submission for completion.
 - [ ] Run available tests and obtain explicit authorization before commit, push, or APK build.
+
+## Post-code credential persistence follow-up (2026-12-16)
+- [x] Inspect the uploaded post-code login log.
+- [x] Confirm OAuth code submission and signed-in screen detection succeeded.
+- [x] Identify delayed credential/state persistence as the failure stage.
+- [x] Restore the official 20-second credential settle and 5-second stable-state windows.
+- [ ] Validate and obtain explicit authorization before commit, push, or APK build.

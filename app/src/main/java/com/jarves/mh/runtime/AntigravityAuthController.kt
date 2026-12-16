@@ -540,8 +540,11 @@ private val AGY_SIGNED_OUT_MARKERS = listOf(
     "not signed in",
 )
 
-private const val CREDENTIAL_SETTLE_TIMEOUT_MS = 10_000L
-private const val CREDENTIAL_STABLE_MS = 1_500L
+// The CLI can render its signed-in screen before it finishes writing the token,
+// license tier, and project state. Keep the official settling window separate
+// from the 20-second interactive startup timeout.
+private const val CREDENTIAL_SETTLE_TIMEOUT_MS = 20_000L
+private const val CREDENTIAL_STABLE_MS = 5_000L
 private const val QUIT_WAIT_STEPS = 30 // 3 seconds
 private const val SIGN_IN_CHECK_TIMEOUT_MS = 15_000L
 private const val LOGIN_TIMEOUT_MILLIS = 20_000L
