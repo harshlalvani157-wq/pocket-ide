@@ -140,3 +140,15 @@ Environment limitation remains: local Android Gradle compilation may be unavaila
 - [x] Identify delayed credential/state persistence as the failure stage.
 - [x] Restore the official 20-second credential settle and 5-second stable-state windows.
 - [ ] Validate and obtain explicit authorization before commit, push, or APK build.
+
+## Secure-keyring credential persistence follow-up (2026-12-16)
+- [x] Inspect the existing-phone log showing signed-in account display with no legacy credential file.
+- [x] Verify current Antigravity documentation describes unified authentication and secure keyring-backed credentials.
+- [x] Make credential settling observe the whole state directory.
+- [x] Fall back to a bounded headless `agy models` signed-in probe when the legacy token file is absent.
+- [x] Add redacted credential-state filenames/sizes/timestamps to the per-login diagnostic log.
+- [x] Correct the edge case where secure-keyring auth creates no legacy files at all.
+- [x] Run `git diff --check` and strings XML parsing.
+- [ ] Validate on the existing phone and inspect the new `credential_state` log line.
+- [ ] Diagnose the fresh-install phone's separate post-login `hi` no-response issue from runtime/message logs.
+- [ ] Obtain fresh explicit authorization before committing, pushing, or starting an APK workflow for this new follow-up.

@@ -247,8 +247,26 @@ class AntigravityAuthController(
                         delay(100)
                     }
                     if (running.isAlive) running.destroy()
-                    if (!credentialSettled || !hasOfficialCredential()) {
-                        appendAuthLog(authLog, "credential_not_settled settled=$credentialSettled credential_file=${hasOfficialCredential()}")
+                    val credentialFilePresent = hasOfficialCredential()
+                    // Newer agy releases use the system/keyring-backed unified auth store and
+                    // may not create the legacy token file. In that case, the CLI itself is the
+                    // authority: a completed, explicit signed-in result from `agy models` proves
+                    // the session is reusable without exposing or copying any secret.
+                    val headlessCheck = if (!credentialFilePresent) verifySignIn(runtime) else null
+                    val reusableCredential = if (credentialFilePresent) {
+                        credentialSettled
+                    } else {
+                        // Keyring-backed auth may leave no legacy files for Pocket IDE to
+                        // observe; the explicit headless CLI result is the persistence proof.
+                        headlessCheck == AntigravitySignInCheck.SIGNED_IN
+                    }
+                    appendAuthLog(
+                        authLog,
+                        "credential_state settled=$credentialSettled credential_file=$credentialFilePresent " +
+                            "headless_check=${headlessCheck ?: "not_needed"} ${describeCredentialState()}",
+                    )
+                    if (!reusableCredential) {
+                        appendAuthLog(authLog, "credential_not_settled reusable=$reusableCredential")
                         onSignedInChanged(false, null)
                         mutableState.value = AntigravityAuthState(
                             AntigravityAuthStatus.ERROR,
@@ -366,8 +384,9 @@ class AntigravityAuthController(
             delay(250)
             // Watch agy's whole state directory: the license tier and project are written
             // next to the token, sometimes after it.
-            val signature = if (credential.isFile) {
-                val files = credential.parentFile?.walkTopDown()?.filter(File::isFile)?.toList().orEmpty()
+            val stateDirectory = credential.parentFile
+            val signature = if (stateDirectory?.isDirectory == true) {
+                val files = stateDirectory.walkTopDown().filter(File::isFile).toList()
                 files.sumOf(File::length) to (files.maxOfOrNull(File::lastModified) ?: -1L)
             } else {
                 -1L to -1L
@@ -380,7 +399,23 @@ class AntigravityAuthController(
                 return true
             }
         }
-        return credential.isFile
+        return credential.isFile || credential.parentFile?.isDirectory == true &&
+            credential.parentFile?.walkTopDown()?.any { it.isFile } == true
+    }
+
+    /** Returns filenames and metadata only; never reads credential contents. */
+    private fun describeCredentialState(): String {
+        val directory = officialCredentialFile().parentFile
+        if (directory?.isDirectory != true) return "credential_dir=missing"
+        val entries = directory.walkTopDown()
+            .filter { it.isFile }
+            .take(40)
+            .map { file ->
+                val relative = file.relativeTo(directory).path.replace(' ', '_').take(120)
+                "$relative:${file.length()}:${file.lastModified()}"
+            }
+            .toList()
+        return "credential_dir_files=${entries.joinToString(",").ifBlank { "empty" }}"
     }
 
     private suspend fun verifySignIn(runtime: InstalledRuntime): AntigravitySignInCheck = runCatching {
