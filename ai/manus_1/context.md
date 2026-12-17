@@ -1,3 +1,11 @@
+## Current status / Next steps (verified 2026-12-17)
+- Repository: `https://github.com/harshlalvani157-wq/pocket-ide`, branch `main`, clean and equal to `origin/main` at `cb76ae9` (`Fix Antigravity connection test model selection`).
+- The Antigravity authentication/reconnect, credential-settling, secure-keyring fallback, model-sync, diagnostics, and Test Connection fixes described below are implemented in source and committed/pushed.
+- The project is an Android/Kotlin/Jetpack Compose ARM64 mobile IDE with a PRoot Ubuntu runtime, native process bridge, multiple coding agents, terminal, editor, preview, and on-device Android build/install support.
+- Local Gradle validation remains blocked in this sandbox because no Android SDK/`ANDROID_HOME` is configured; GitHub Actions and real-device testing are the authoritative next checks.
+- The current requested change is to temporarily disable persistent Antigravity login-attempt logs while preserving auth/runtime behavior; the source change is local and not yet committed.
+- Next task: validate, commit, push, and build the APK for this logger-disablement change.
+
 
 
 ## Antigravity fix implementation status (2026-12-15)
@@ -28,7 +36,7 @@ Fresh-device review found that `autoPingApi()` launched the full Antigravity hel
 The review confirmed a fork regression against official Mobile Harness behavior: Pocket IDE parsed only the first whitespace token from `agy models` output, so bullet rows and `Display Name (model-id)` rows produced no valid IDs. The local patch ports the official parser, persists/restores the successful model list and refresh timestamp, and adds regression coverage. The Agent status pill now reflects Google authentication independently from a failed runtime hello probe; probe diagnostics remain visible in the connection message. These changes are local and not yet committed or pushed.
 
 
-## Persistent Antigravity login diagnostics (2026-12-15)
+## Persistent Antigravity login diagnostics (2026-12-15; temporarily disabled 2026-12-17)
 The latest on-device report says login sometimes remains busy without a useful failure. The local correction now creates timestamped redacted per-attempt logs under the app-private `files/logs/antigravity/` directory, records lifecycle milestones, OAuth-code submission length (never the code), output chunks, five-second idle heartbeats, timeout/error state, and process status, with a 2 MB cap. The temporary raw PTY file remains ephemeral. A guarded 1.5-second fallback advances the Google OAuth menu if the expected terminal handshake never arrives. Local whitespace/static checks pass; Android Gradle tests remain unavailable because the sandbox has no Android SDK path. These changes are local and not yet committed or pushed.
 
 ## 20-second timeout and discoverable diagnostics (2026-12-15)

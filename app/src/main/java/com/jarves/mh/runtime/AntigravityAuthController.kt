@@ -47,8 +47,9 @@ class AntigravityAuthController(
         // Remove output left by an app/process crash before starting a new OAuth flow.
         authOutput.delete()
         logoutOutput.delete()
-        // Keep the diagnostic location discoverable even before the first login attempt.
-        authLogDirectory.mkdirs()
+        // Login-attempt diagnostics are temporarily disabled. Remove logs created by an
+        // earlier build, but keep the authentication flow and its ephemeral PTY output intact.
+        if (!AUTH_DIAGNOSTIC_LOGS_ENABLED) authLogDirectory.deleteRecursively()
         // A saved "signed in" flag without agy's credential file can only fail
         // every task with "authentication required"; show it as signed out.
         if (initiallySignedIn && !hasOfficialCredential()) {
@@ -76,7 +77,7 @@ class AntigravityAuthController(
         mutableState.value = AntigravityAuthState(AntigravityAuthStatus.STARTING, message = str(R.string.rt_agy_starting))
         codeSubmitted = false
         authOutput.delete()
-        val authLog = createAuthLogFile(authLogDirectory)
+        val authLog = if (AUTH_DIAGNOSTIC_LOGS_ENABLED) createAuthLogFile(authLogDirectory) else null
         activeAuthLog = authLog
         appendAuthLog(authLog, "login_start installed=${installer.isAgentInstalled(com.jarves.mh.model.AgentKind.ANTIGRAVITY)}")
         val runtime = installer.installedRuntime()
@@ -640,7 +641,8 @@ private fun sanitizeAuthLog(value: String): String = sanitizeTerminalOutput(valu
     .trim()
     .take(4_000)
 
-private fun appendAuthLog(file: File, message: String) {
+private fun appendAuthLog(file: File?, message: String) {
+    if (!AUTH_DIAGNOSTIC_LOGS_ENABLED || file == null) return
     runCatching {
         file.appendText("[${System.currentTimeMillis()}] $message\n")
         if (file.length() > MAX_AUTH_LOG_BYTES) {
@@ -649,6 +651,8 @@ private fun appendAuthLog(file: File, message: String) {
         }
     }
 }
+
+private const val AUTH_DIAGNOSTIC_LOGS_ENABLED = false
 
 private val AUTH_ANSI = Regex("\\u001B(?:\\][^\\u0007]*(?:\\u0007|\\u001B\\\\)|\\[[0-?]*[ -/]*[@-~]|[()][A-Z0-9])")
 private fun sanitizeTerminalOutput(text: String): String = text

@@ -1,5 +1,11 @@
 # Manus 1 TODO and status
 
+## Temporary diagnostic-log disablement (2026-12-17)
+- [x] Gate persistent per-attempt Antigravity login log creation and writes off.
+- [x] Delete previously stored app-private Antigravity login logs during controller initialization.
+- [x] Preserve ephemeral PTY output, auth timeouts, credential settling, headless verification, and runtime CLI diagnostics.
+- [ ] Run validation, commit/push, and build the APK.
+
 ## Completed
 
 The Android dashboard collects optional build description and custom APK filename values, sanitizes retained filenames, stores descriptions in build-history JSON, and displays them in history cards. Older history records remain readable.
@@ -32,7 +38,7 @@ Verify that long-pressing a file or folder produces haptic feedback and visibly 
 
 ## Antigravity auth/reconnect investigation
 
-Research is complete and recorded in `ai/manus_1/antigravity-official-research.md`; implementation is not started. Before any commit, port and test the verified official fixes while preserving current Pocket behavior.
+Research is complete and recorded in `ai/manus_1/antigravity-official-research.md`; the verified official fixes are implemented, committed, and pushed through `cb76ae9`. Remaining work is CI/device validation while preserving current Pocket behavior.
 
 Validation scenarios to add or execute:
 
@@ -80,7 +86,7 @@ Environment limitation remains: local Android Gradle compilation may be unavaila
 - [x] Move headless verification to a cancellable background job after credential-backed sign-in.
 - [x] Keep explicit signed-out revocation while allowing unknown/network results to remain connected.
 - [x] Run `git diff --check` and verify the previous APK action passed.
-- [ ] Obtain authorization to push this new correction and start another APK build.
+- [x] Obtain authorization and push this correction; APK/device validation remains.
 
 
 ## Fresh-device model/probe correction (2026-12-15)
@@ -98,7 +104,7 @@ Environment limitation remains: local Android Gradle compilation may be unavaila
 - [x] Separate signed-in account status from runtime hello-probe health in the Agent status pill.
 - [x] Add parser regression coverage.
 - [x] Run `git diff --check` and XML validation.
-- [ ] Commit, push, and start an APK build after explicit authorization.
+- [x] Commit and push this authorized correction; APK/device validation remains.
 
 
 ## Persistent Antigravity login diagnostics (2026-12-15)
@@ -108,7 +114,7 @@ Environment limitation remains: local Android Gradle compilation may be unavaila
 - [x] Record OAuth submission timing without recording the code.
 - [x] Add a guarded fallback for a missing terminal handshake at the login menu.
 - [x] Run `git diff --check`; Gradle test attempted but blocked by missing Android SDK configuration.
-- [ ] Commit, push, and start an APK build after explicit authorization.
+- [x] Commit and push this authorized correction; APK/device validation remains.
 
 ## 20-second timeout and discoverable login logs (2026-12-15)
 - [x] Reduce interactive Antigravity login timeout to 20 seconds.

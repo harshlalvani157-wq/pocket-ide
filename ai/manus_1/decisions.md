@@ -4,7 +4,7 @@
 
 - Keep Android/Kotlin/Compose as the host stack and use `MainViewModel` plus `StateFlow` for shared application state.
 - Keep workspace path validation, artifact verification, cancellation, and existing Android installer/build abstractions in place.
-- Do not push or commit feature work automatically. The latest follow-up pass remains local until the user explicitly asks.
+- Do not push or commit feature work automatically. The Antigravity follow-up corrections were explicitly authorized and are already committed/pushed through `cb76ae9`; future changes still require fresh authorization.
 
 ## Manus 1 session decisions
 
