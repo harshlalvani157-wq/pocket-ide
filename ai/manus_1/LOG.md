@@ -11,3 +11,8 @@
 - User requested that the persistent Antigravity login diagnostic-log system be disabled temporarily, followed by a safe push and APK build.
 - Source change gates log directory creation, per-attempt log creation, and log writes off; prior app-private login logs are removed on controller initialization. Authentication and runtime diagnostics remain unchanged.
 - Validation, commit/push, and APK workflow are unfinished.
+
+## 2026-12-17 restart-persistence follow-up
+- User reported that Antigravity asks for sign-in again after force-closing and reopening the app.
+- Root cause: startup cleared the persisted signed-in flag whenever the legacy token file was absent, which is invalid for secure keyring-backed agy sessions.
+- Removed only that startup demotion; explicit logout and definitive runtime auth failures still clear the account. Validation and APK workflow remain unfinished.

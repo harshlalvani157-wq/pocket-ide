@@ -50,12 +50,9 @@ class AntigravityAuthController(
         // Login-attempt diagnostics are temporarily disabled. Remove logs created by an
         // earlier build, but keep the authentication flow and its ephemeral PTY output intact.
         if (!AUTH_DIAGNOSTIC_LOGS_ENABLED) authLogDirectory.deleteRecursively()
-        // A saved "signed in" flag without agy's credential file can only fail
-        // every task with "authentication required"; show it as signed out.
-        if (initiallySignedIn && !hasOfficialCredential()) {
-            onSignedInChanged(false, null)
-            mutableState.value = AntigravityAuthState(AntigravityAuthStatus.SIGNED_OUT)
-        }
+        // Do not clear a saved signed-in state merely because the legacy token file is absent.
+        // Newer agy releases can keep the reusable session in the secure keyring instead.
+        // Definitive runtime auth failures and explicit logout still clear this state.
     }
 
     private fun officialCredentialFile() = File(

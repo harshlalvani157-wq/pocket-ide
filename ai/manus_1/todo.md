@@ -1,5 +1,11 @@
 # Manus 1 TODO and status
 
+## Antigravity sign-in persistence after app restart (2026-12-17)
+- [x] Identify the destructive startup check that cleared saved auth when the legacy token file was absent.
+- [x] Preserve persisted signed-in state for secure keyring-backed sessions.
+- [x] Keep explicit logout and definitive runtime auth failures destructive.
+- [ ] Run validation, commit/push, and build the APK.
+
 ## Temporary diagnostic-log disablement (2026-12-17)
 - [x] Gate persistent per-attempt Antigravity login log creation and writes off.
 - [x] Delete previously stored app-private Antigravity login logs during controller initialization.

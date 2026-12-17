@@ -3,8 +3,9 @@
 - The Antigravity authentication/reconnect, credential-settling, secure-keyring fallback, model-sync, diagnostics, and Test Connection fixes described below are implemented in source and committed/pushed.
 - The project is an Android/Kotlin/Jetpack Compose ARM64 mobile IDE with a PRoot Ubuntu runtime, native process bridge, multiple coding agents, terminal, editor, preview, and on-device Android build/install support.
 - Local Gradle validation remains blocked in this sandbox because no Android SDK/`ANDROID_HOME` is configured; GitHub Actions and real-device testing are the authoritative next checks.
-- The current requested change is to temporarily disable persistent Antigravity login-attempt logs while preserving auth/runtime behavior; the source change is local and not yet committed.
-- Next task: validate, commit, push, and build the APK for this logger-disablement change.
+- Persistent Antigravity login-attempt logs are temporarily disabled; this is committed in `2241e93`.
+- A follow-up fix is now local: do not clear the persisted signed-in flag on restart merely because the legacy token file is absent; secure keyring-backed sessions may have no legacy file.
+- Next task: validate, commit, push, and build the APK for the restart persistence fix.
 
 
 
