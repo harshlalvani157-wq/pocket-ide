@@ -152,3 +152,11 @@ Environment limitation remains: local Android Gradle compilation may be unavaila
 - [ ] Validate on the existing phone and inspect the new `credential_state` log line.
 - [ ] Diagnose the fresh-install phone's separate post-login `hi` no-response issue from runtime/message logs.
 - [ ] Obtain fresh explicit authorization before committing, pushing, or starting an APK workflow for this new follow-up.
+
+## Test Connection follow-up (2026-12-17)
+- [x] Inspect `login-1797493833475.log` and confirm login plus headless auth verification succeed.
+- [x] Separate authentication success from the failing Test Connection hello probe.
+- [x] Stop Test Connection from forcing a possibly stale Pocket IDE model/effort.
+- [x] Preserve explicit model/effort selection for normal Antigravity tasks.
+- [x] Run focused static checks and `git diff --check`.
+- [x] Receive explicit authorization to commit, push, and start the APK workflow.

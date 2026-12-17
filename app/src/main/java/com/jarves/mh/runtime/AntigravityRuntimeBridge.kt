@@ -214,7 +214,9 @@ class AntigravityRuntimeBridge(
                     addAll(listOf("--output-format", "stream-json"))
                     addAll(listOf("--print-timeout", "2m"))
                     add("--dangerously-skip-permissions")
-                    addAntigravitySelection(model(), effort())
+                    // Test Connection validates the signed-in CLI itself, not a possibly
+                    // stale model/effort saved by Pocket IDE. Normal project tasks still use
+                    // the explicit selection in antigravityCommand().
                     add("--new-project")
                 }
                 val outputFile = File(context.cacheDir, "agy-hello-${System.nanoTime()}.log")
