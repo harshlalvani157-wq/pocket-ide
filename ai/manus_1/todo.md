@@ -4,13 +4,14 @@
 - [x] Identify the destructive startup check that cleared saved auth when the legacy token file was absent.
 - [x] Preserve persisted signed-in state for secure keyring-backed sessions.
 - [x] Keep explicit logout and definitive runtime auth failures destructive.
-- [ ] Run validation, commit/push, and build the APK.
+- [x] Validate, commit/push, and build APK workflow `50025164963`.
+- [ ] Verify force-close/reopen sign-in persistence on a real device.
 
 ## Temporary diagnostic-log disablement (2026-12-17)
 - [x] Gate persistent per-attempt Antigravity login log creation and writes off.
 - [x] Delete previously stored app-private Antigravity login logs during controller initialization.
 - [x] Preserve ephemeral PTY output, auth timeouts, credential settling, headless verification, and runtime CLI diagnostics.
-- [ ] Run validation, commit/push, and build the APK.
+- [x] Validate, commit/push, and build APK workflow `50023959349`.
 
 ## Completed
 

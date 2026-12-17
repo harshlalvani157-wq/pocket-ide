@@ -16,3 +16,8 @@
 - User reported that Antigravity asks for sign-in again after force-closing and reopening the app.
 - Root cause: startup cleared the persisted signed-in flag whenever the legacy token file was absent, which is invalid for secure keyring-backed agy sessions.
 - Removed only that startup demotion; explicit logout and definitive runtime auth failures still clear the account. Validation and APK workflow remain unfinished.
+
+## 2026-12-17 restart-fix delivery
+- Committed/pushed restart persistence fix as `73d647b`.
+- GitHub Actions onlineDebug run `50025164963` passed in 2m42s and uploaded the APK.
+- Remaining: install this APK on a real device and verify sign-in survives force-close/reopen.

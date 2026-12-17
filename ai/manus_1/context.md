@@ -4,8 +4,8 @@
 - The project is an Android/Kotlin/Jetpack Compose ARM64 mobile IDE with a PRoot Ubuntu runtime, native process bridge, multiple coding agents, terminal, editor, preview, and on-device Android build/install support.
 - Local Gradle validation remains blocked in this sandbox because no Android SDK/`ANDROID_HOME` is configured; GitHub Actions and real-device testing are the authoritative next checks.
 - Persistent Antigravity login-attempt logs are temporarily disabled; this is committed in `2241e93`.
-- A follow-up fix is now local: do not clear the persisted signed-in flag on restart merely because the legacy token file is absent; secure keyring-backed sessions may have no legacy file.
-- Next task: validate, commit, push, and build the APK for the restart persistence fix.
+- The restart persistence fix is committed/pushed as `73d647b`; it preserves saved sign-in state when secure keyring-backed agy has no legacy token file.
+- GitHub Actions onlineDebug build `50025164963` passed and uploaded the APK. Next step is on-device verification: sign in, force-close from recents, reopen, and confirm the account remains connected.
 
 
 
