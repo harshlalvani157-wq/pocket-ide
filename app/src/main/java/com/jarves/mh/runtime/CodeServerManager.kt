@@ -1,7 +1,7 @@
 package com.jarves.mh.runtime
 
 import android.content.Context
-import android.util.Log
+import com.jarves.mh.data.AppLogger
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -118,7 +118,7 @@ class CodeServerManager(
             }
             Result.success("http://127.0.0.1:$selectedPort")
         } catch (error: Exception) {
-            Log.e("CodeServerManager", "Failed to start code-server", error)
+            AppLogger.error("code_server", "start_failed", error)
             stop(projectId)
             Result.failure(error)
         }

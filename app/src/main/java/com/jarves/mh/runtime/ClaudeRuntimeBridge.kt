@@ -1,8 +1,8 @@
 package com.jarves.mh.runtime
 
 import android.content.Context
-import android.util.Log
 import androidx.core.content.ContextCompat
+import com.jarves.mh.data.AppLogger
 import com.jarves.mh.R
 import com.jarves.mh.ui.AppStrings
 import com.jarves.mh.model.ChatMessage
@@ -157,8 +157,8 @@ class ClaudeRuntimeBridge(
                 authToken = secret,
                 localGatewayUrl = formatGateway?.url ?: openRouterGateway?.url,
             )
-            Log.d("ClaudeBridge", "Provider: ${provider.kind}, Model: ${provider.model}, BaseUrl: ${provider.baseUrl}")
-            Log.d("ClaudeBridge", "Launch environment keys: ${launch.environment.keys}")
+            AppLogger.info("claude", "session_start provider=${provider.kind} model=${provider.model}")
+            AppLogger.debug("claude", "launch_environment_keys count=${launch.environment.size}")
 
             // Build a context-aware prompt that includes conversation history
             val guestWorkspacePath = "/workspace/$projectSlug"
@@ -179,7 +179,7 @@ class ClaudeRuntimeBridge(
                 add("--max-turns")
                 add("25")
             }
-            Log.d("ClaudeBridge", "Launching command: $command")
+            AppLogger.debug("claude", "process_started argument_count=${command.size}")
             val process = installer.process(
                 installed.proot,
                 installed.rootfs,
@@ -216,7 +216,7 @@ class ClaudeRuntimeBridge(
                             val line = pendingOutput.substring(0, newline).trimEnd('\r')
                             pendingOutput.delete(0, newline + 1)
                             if (line.isNotBlank()) {
-                                Log.d("ClaudeBridge", "OUTPUT: $line")
+                                AppLogger.debug("claude", "runtime_output_received chars=${line.length}")
                                 ProviderRuntimeErrorDetector.detect(line)?.let { reason ->
                                     process.destroyForcibly()
                                     throw ProviderSessionException(reason)
@@ -233,11 +233,11 @@ class ClaudeRuntimeBridge(
                     }
                 }
                 pendingOutput.toString().trim().takeIf(String::isNotBlank)?.let { line ->
-                    Log.d("ClaudeBridge", "TRAILING OUTPUT: $line")
+                    AppLogger.debug("claude", "trailing_output_received chars=${line.length}")
                     if (!consumeClaudeEvent(sessionId, line)) lastDiagnostic = line.takeLast(500)
                 }
                 val exit = process.waitFor()
-                Log.d("ClaudeBridge", "Process exited with code $exit")
+                AppLogger.info("claude", "process_exited code=$exit")
                 permissionWatcher.cancelAndJoin()
                 pending.values.filter { it.request.sessionId == sessionId }.forEach { permission ->
                     permission.response.writeText("deny")
@@ -245,7 +245,7 @@ class ClaudeRuntimeBridge(
                 }
                 val changed = changedFiles(workspace, before)
                 if (changed.isNotEmpty()) {
-                    Log.d("ClaudeBridge", "Changed files: $changed")
+                    AppLogger.info("claude", "files_changed count=${changed.size}")
                     saveChangedPaths(projectId, changed)
                     val details = loadPendingChanges(projectId)
                     eventBus.emit(RuntimeEvent.FilesChanged(sessionId, details))
@@ -265,7 +265,7 @@ class ClaudeRuntimeBridge(
                 }
             }
         }.onFailure { error ->
-            Log.e("ClaudeBridge", "Session failed", error)
+            AppLogger.error("claude", "session_failed", error)
             val message = friendlyError(error)
             emitFailureOnce(sessionId, message)
             if (userStopRequested) {
@@ -340,7 +340,7 @@ class ClaudeRuntimeBridge(
             runCatching { if (process.isAlive) process.destroyForcibly() }
             runCatching { outputFile.delete() }
             runCatching { probeDir.deleteRecursively() }
-            Log.d("ClaudeBridge", "Connection test took ${android.os.SystemClock.elapsedRealtime() - startedAt} ms")
+            AppLogger.info("claude", "connection_test_finished elapsed_ms=${android.os.SystemClock.elapsedRealtime() - startedAt}")
         }
     }
 
@@ -452,7 +452,7 @@ class ClaudeRuntimeBridge(
                         .ifBlank { command.orEmpty() }
                         .ifBlank { "$toolName running in project" }
 
-                    Log.d("ClaudeBridge", "Auto-approving permission request $approvalId for $toolName ($paths)")
+                    AppLogger.info("claude", "permission_auto_approved tool=$toolName path_count=${paths.size}")
                     val response = File(file.parentFile, "$approvalId.response")
                     response.writeText("allow")
 
@@ -1084,7 +1084,7 @@ class ClaudeRuntimeBridge(
                     .putExtra(RuntimeExecutionService.EXTRA_DETAIL, detail),
             )
         }.onFailure { error ->
-            Log.w("ClaudeBridge", "Could not post task result notification", error)
+            AppLogger.warn("claude", "task_result_notification_failed", error)
             context.stopService(android.content.Intent(context, RuntimeExecutionService::class.java))
         }
     }

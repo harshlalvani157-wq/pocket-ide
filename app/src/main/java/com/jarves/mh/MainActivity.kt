@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.LayoutDirection.Ltr
 import androidx.compose.ui.unit.LayoutDirection.Rtl
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.jarves.mh.data.AppLogger
 import com.jarves.mh.ui.AppStrings
 import com.jarves.mh.ui.LocaleHelper
 import com.jarves.mh.ui.MainViewModel
@@ -38,6 +39,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppLogger.initialize(applicationContext)
+        AppLogger.info("lifecycle", "activity_created")
         enableEdgeToEdge()
         setContent {
             val vm = mainViewModel
@@ -63,6 +66,16 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AppLogger.debug("lifecycle", "activity_started")
+    }
+
+    override fun onStop() {
+        AppLogger.debug("lifecycle", "activity_stopped")
+        super.onStop()
     }
 
     @Suppress("DEPRECATION")

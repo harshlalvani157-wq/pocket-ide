@@ -13,6 +13,16 @@
 - [x] Preserve ephemeral PTY output, auth timeouts, credential settling, headless verification, and runtime CLI diagnostics.
 - [x] Validate, commit/push, and build APK workflow `50023959349`.
 
+## Full-app privacy-safe logging (2026-12-19)
+- [x] Add centralized app-private logger with redaction, structured severity/category/timestamp/thread context, and bounded rotation.
+- [x] Route existing runtime Logcat calls through the centralized logger without persisting raw prompts, commands, output, URLs, tokens, OAuth codes, or emails.
+- [x] Add safe lifecycle/auth event markers and Settings diagnostics controls to share or clear the current app log.
+- [x] Update FileProvider paths and default diagnostics strings for the app-wide log.
+- [x] Add JVM tests for secret redaction and bounded formatted records.
+- [x] Run `git diff --check`, XML parsing, and stale-symbol/direct-Log scans.
+- [x] Attempt focused Gradle tests; blocked before test execution because Android SDK/`ANDROID_HOME` is unavailable in the sandbox.
+- [ ] Update memory after validation, commit/push, dispatch onlineDebug APK workflow, and provide the latest available APK without waiting.
+
 ## Completed
 
 The Android dashboard collects optional build description and custom APK filename values, sanitizes retained filenames, stores descriptions in build-history JSON, and displays them in history cards. Older history records remain readable.

@@ -9,6 +9,8 @@
 ## Manus 1 session decisions
 
 - Use a separate `ai/manus_1/` memory namespace.
+- Use one `AppLogger` for app diagnostics instead of separate feature log files. Keep records app-private, redact at the logger boundary, cap each record and rotate the file at 512 KiB, and expose only the current app-log directory through FileProvider. This gives support diagnostics without retaining user prompts, command output, credentials, URLs, or email addresses.
+- Log event summaries (counts, statuses, durations, and exception class/message) rather than raw runtime lines, commands, paths, or provider error bodies. Retain Logcat mirroring for development while using the same redacted text for persisted diagnostics.
 - Do not infer loaded tree contents from `WorkspaceEntry.childCount`; folder expansion is UI state, and each expansion requests the directory contents through the ViewModel.
 - Use explicit `expandedDirectories` rather than inverse collapsed state. This makes the first and second taps deterministic for every nesting depth, including while child loading is still in progress.
 - Render each modern tree row at a fixed height and let each depth guide Canvas fill the whole row. Use later visible descendants to keep active branches continuous, then stop the final branch at the row center and draw its horizontal elbow into the entry.

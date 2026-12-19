@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.system.Os
 import com.jarves.mh.BuildConfig
+import com.jarves.mh.data.AppLogger
 import com.jarves.mh.R
 import com.jarves.mh.ui.AppStrings
 import com.jarves.mh.ui.localizedLabel
@@ -1068,7 +1069,7 @@ class RuntimeInstaller(private val context: Context) {
             }
         }
         if (removed > 0) {
-            android.util.Log.i("RuntimeInstaller", "Stripped $removed macOS metadata artifacts")
+            AppLogger.info("runtime_installer", "stripped_macos_metadata count=$removed")
         }
     }
 
@@ -1560,7 +1561,7 @@ class RuntimeInstaller(private val context: Context) {
                 File(targetRootfs, "usr/bin/bash").canExecute() &&
                 File(targetRootfs, "lib/ld-linux-aarch64.so.1").exists()
         }.onFailure {
-            android.util.Log.e("RuntimeInstaller", "Could not repair Linux compatibility links", it)
+            AppLogger.error("runtime_installer", "linux_compatibility_links_failed", it)
         }.getOrDefault(false)
     }
 
@@ -1586,7 +1587,7 @@ class RuntimeInstaller(private val context: Context) {
     private fun readProcessOutputSafely(file: File): String = runCatching {
         file.readTailText(MAX_PROCESS_OUTPUT_BYTES)
     }.getOrElse { error ->
-        android.util.Log.w("RuntimeInstaller", "Could not decode process output as UTF-8: ${error.message}")
+        AppLogger.warn("runtime_installer", "process_output_decode_failed", error)
         ""
     }
 

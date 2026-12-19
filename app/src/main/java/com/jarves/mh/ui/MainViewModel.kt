@@ -27,6 +27,7 @@ import com.jarves.mh.R
 import com.jarves.mh.data.ApiKeyVault
 import com.jarves.mh.data.ApiKeyInfo
 import com.jarves.mh.data.AppPreferences
+import com.jarves.mh.data.AppLogger
 import com.jarves.mh.model.ActivityItem
 import com.jarves.mh.model.AgentKind
 import com.jarves.mh.model.ChangeItem
@@ -182,7 +183,7 @@ data class DeveloperDiagnostics(
     val fileEntries: Int = 0,
     val runtimeCacheBytes: Long = 0L,
     val recentExit: String? = null,
-    val latestAntigravityLogName: String? = null,
+    val latestAppLogName: String? = null,
     val refreshedAtMillis: Long? = null,
 )
 
@@ -1104,29 +1105,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun shareLatestAntigravityLog() {
-        val log = getApplication<Application>().let { app ->
-            File(app.filesDir, "logs/antigravity").listFiles().orEmpty()
-                .filter { it.isFile && it.extension == "log" }
-                .maxByOrNull(File::lastModified)
-        }
+    fun shareAppLog() {
+        val app = getApplication<Application>()
+        val log = AppLogger.currentLogFile(app).takeIf { it.isFile }
         if (log == null) {
-            _state.update { it.copy(toastMessage = str(R.string.diagnostics_no_antigravity_logs)) }
+            _state.update { it.copy(toastMessage = str(R.string.diagnostics_no_app_log)) }
             return
         }
         runCatching {
-            val app = getApplication<Application>()
             val uri = FileProvider.getUriForFile(app, "${app.packageName}.files", log)
             app.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-            }, str(R.string.diagnostics_share_antigravity_log)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }, str(R.string.diagnostics_share_app_log)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }.onFailure { error ->
             _state.update {
-                it.copy(toastMessage = str(R.string.diagnostics_share_antigravity_failed, error.message ?: str(R.string.vm_unknown_error)))
+                it.copy(toastMessage = str(R.string.diagnostics_share_app_log_failed, error.message ?: str(R.string.vm_unknown_error)))
             }
         }
+    }
+
+    fun clearAppLog() {
+        AppLogger.clear(getApplication<Application>())
+        _state.update { it.copy(toastMessage = str(R.string.diagnostics_app_log_cleared)) }
+        lastDiagnosticsRefreshAtElapsedMillis = 0L
+        refreshDeveloperDiagnostics()
     }
 
     fun clearDeveloperRuntimeCache() {
@@ -1179,11 +1183,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .asSequence()
             .filter { it.isFile && it.name.startsWith("runtime-output-") }
             .sumOf(File::length)
-        val latestAntigravityLogName = File(getApplication<Application>().filesDir, "logs/antigravity")
-            .listFiles().orEmpty()
-            .filter { it.isFile && it.extension == "log" }
-            .maxByOrNull(File::lastModified)
-            ?.name
+        val latestAppLogName = AppLogger.currentLogFile(getApplication<Application>()).takeIf { it.isFile }?.name
         return DeveloperDiagnostics(
             appPssBytes = memory.totalPss.toLong() * 1_024L,
             javaHeapBytes = runtime.totalMemory() - runtime.freeMemory(),
@@ -1198,7 +1198,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             fileEntries = current.workspaceFiles.size,
             runtimeCacheBytes = runtimeCache,
             recentExit = recentAppExitSummary(),
-            latestAntigravityLogName = latestAntigravityLogName,
+            latestAppLogName = latestAppLogName,
             refreshedAtMillis = System.currentTimeMillis(),
         )
     }
@@ -2878,16 +2878,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startAntigravityLogin() {
         if (_state.value.agentInstalling != null || _state.value.isRunning) return
+        AppLogger.info("antigravity", "login_started")
         lastOpenedAntigravityAuthUrl = null
         viewModelScope.launch { antigravityAuthController.beginLogin() }
     }
 
     fun submitAntigravityCode(code: String) {
+        AppLogger.info("antigravity", "oauth_code_submitted length=${code.length}")
         runCatching { antigravityAuthController.submitCode(code) }
             .onFailure { error -> _state.update { it.copy(toastMessage = error.message ?: str(R.string.vm_submit_code_failed)) } }
     }
 
     fun logoutAntigravity() {
+        AppLogger.info("antigravity", "logout_started")
         viewModelScope.launch {
             runCatching { antigravityAuthController.logout() }
                 .onFailure { error -> _state.update { it.copy(toastMessage = error.message ?: str(R.string.vm_sign_out_failed)) } }

@@ -21,3 +21,11 @@
 - Committed/pushed restart persistence fix as `73d647b`.
 - GitHub Actions onlineDebug run `50025164963` passed in 2m42s and uploaded the APK.
 - Remaining: install this APK on a real device and verify sign-in survives force-close/reopen.
+
+## 2026-12-19 full-app logging integration
+- Re-read all live handoff files and verified the repository was clean at `db87f8e` before coding.
+- Added `AppLogger` with app-private structured records, redaction for secrets/URLs/emails, 2,000-character record bounds, 512 KiB rotation, and one retained previous file.
+- Routed existing Claude, DSH, code-server, format-gateway, and runtime-installer diagnostics through the logger; raw runtime output, commands, paths, provider response bodies, and credentials are no longer logged by those call sites.
+- Added lifecycle and Antigravity event markers, replaced the misleading Antigravity-only Settings card with app-wide log share/clear controls, and updated FileProvider paths/resources.
+- Added JVM redaction/formatting tests. `git diff --check`, XML parsing, and stale-symbol/direct-Log scans pass. Gradle validation, memory finalization, commit/push, workflow dispatch, and APK delivery remain unfinished.
+- Focused Gradle tests were attempted with `AppLoggerTest` and `DeveloperDiagnosticsTest` but failed during configuration because no Android SDK/`ANDROID_HOME` is configured; no tests ran. Resource-key validation also passed. Memory now records the limitation; commit/push and CI APK delivery are next.

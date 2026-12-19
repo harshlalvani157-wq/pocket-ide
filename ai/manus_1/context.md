@@ -1,11 +1,12 @@
-## Current status / Next steps (verified 2026-12-17)
-- Repository: `https://github.com/harshlalvani157-wq/pocket-ide`, branch `main`, clean and equal to `origin/main` at `cb76ae9` (`Fix Antigravity connection test model selection`).
+## Current status / Next steps (verified 2026-12-19)
+- Repository: `https://github.com/harshlalvani157-wq/pocket-ide`, branch `main`, logging changes are local and uncommitted; base delivery commit is `db87f8e`.
 - The Antigravity authentication/reconnect, credential-settling, secure-keyring fallback, model-sync, diagnostics, and Test Connection fixes described below are implemented in source and committed/pushed.
 - The project is an Android/Kotlin/Jetpack Compose ARM64 mobile IDE with a PRoot Ubuntu runtime, native process bridge, multiple coding agents, terminal, editor, preview, and on-device Android build/install support.
 - Local Gradle validation remains blocked in this sandbox because no Android SDK/`ANDROID_HOME` is configured; GitHub Actions and real-device testing are the authoritative next checks.
-- Persistent Antigravity login-attempt logs are temporarily disabled; this is committed in `2241e93`.
+- A new app-wide `com.jarves.mh.data.AppLogger` is implemented locally. It writes redacted structured events to bounded app-private `files/logs/pocket-ide/app.log`, rotates at 512 KiB, retains one previous file, and mirrors safe summaries to Logcat. Prompts, command/output text, URLs, OAuth codes, tokens, and emails are excluded.
+- Existing Claude, DSH, code-server, format-gateway, and runtime-installer Log calls now route through `AppLogger`; MainActivity and Antigravity actions add lifecycle markers. Settings diagnostics now shares or clears the current app log. FileProvider exposes only `logs/pocket-ide/` for this feature; the disabled Antigravity-only logger remains inert legacy code.
 - The restart persistence fix is committed/pushed as `73d647b`; it preserves saved sign-in state when secure keyring-backed agy has no legacy token file.
-- GitHub Actions onlineDebug build `50025164963` passed and uploaded the APK. Next step is on-device verification: sign in, force-close from recents, reopen, and confirm the account remains connected.
+- Static checks, XML parsing, resource-key validation, and stale-symbol/direct-Log scans pass. Focused Gradle tests were attempted but stopped during project configuration because `/home/ubuntu/pocket-ide/local.properties` has no SDK path and `ANDROID_HOME` is unset; no test execution occurred. Then commit/push, dispatch `.github/workflows/generate-app.yml` with `onlineDebug`, and provide the currently available APK without waiting for the new workflow.
 
 
 

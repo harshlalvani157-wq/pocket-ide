@@ -145,7 +145,8 @@ fun SettingsScreen(
     onRefreshDiagnostics: () -> Unit = {},
     onStopInactiveProcesses: () -> Unit = {},
     onClearRuntimeCache: () -> Unit = {},
-    onShareLatestAntigravityLog: () -> Unit = {},
+    onShareAppLog: () -> Unit = {},
+    onClearAppLog: () -> Unit = {},
     onInstallAppUpdate: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -258,7 +259,8 @@ fun SettingsScreen(
                         onRefresh = onRefreshDiagnostics,
                         onStopInactiveProcesses = onStopInactiveProcesses,
                         onClearRuntimeCache = onClearRuntimeCache,
-                        onShareLatestAntigravityLog = onShareLatestAntigravityLog,
+                        onShareAppLog = onShareAppLog,
+                        onClearAppLog = onClearAppLog,
                     )
                 }
             }
@@ -564,7 +566,8 @@ private fun DeveloperDiagnosticsContent(
     onRefresh: () -> Unit,
     onStopInactiveProcesses: () -> Unit,
     onClearRuntimeCache: () -> Unit,
-    onShareLatestAntigravityLog: () -> Unit,
+    onShareAppLog: () -> Unit,
+    onClearAppLog: () -> Unit,
 ) {
     val diagnostics = state.diagnostics
     val busy = state.isRunning || state.projectTerminalRunning || state.androidBuildRunning
@@ -633,24 +636,31 @@ private fun DeveloperDiagnosticsContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    DiagnosticsCard(stringResource(R.string.diagnostics_antigravity_logs)) {
+    DiagnosticsCard(stringResource(R.string.diagnostics_app_log)) {
         Text(
-            stringResource(R.string.diagnostics_antigravity_logs_desc),
+            stringResource(R.string.diagnostics_app_log_desc),
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            diagnostics.latestAntigravityLogName?.let { stringResource(R.string.diagnostics_latest_antigravity_log, it) }
-                ?: stringResource(R.string.diagnostics_no_antigravity_log),
+            diagnostics.latestAppLogName?.let { stringResource(R.string.diagnostics_latest_app_log, it) }
+                ?: stringResource(R.string.diagnostics_no_app_log),
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(10.dp))
-        OutlinedButton(onClick = onShareLatestAntigravityLog, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Default.Download, null, Modifier.size(17.dp))
-            Spacer(Modifier.width(7.dp))
-            Text(stringResource(R.string.diagnostics_share_antigravity_log))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onShareAppLog, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.Download, null, Modifier.size(17.dp))
+                Spacer(Modifier.width(7.dp))
+                Text(stringResource(R.string.diagnostics_share_app_log))
+            }
+            OutlinedButton(onClick = onClearAppLog, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.DeleteSweep, null, Modifier.size(17.dp))
+                Spacer(Modifier.width(7.dp))
+                Text(stringResource(R.string.diagnostics_clear_app_log))
+            }
         }
     }
 }

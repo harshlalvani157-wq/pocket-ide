@@ -1,8 +1,8 @@
 package com.jarves.mh.runtime
 
 import android.content.Context
-import android.util.Log
 import androidx.core.content.ContextCompat
+import com.jarves.mh.data.AppLogger
 import com.jarves.mh.R
 import com.jarves.mh.ui.AppStrings
 import com.jarves.mh.model.ChangeItem
@@ -130,7 +130,7 @@ class DshRuntimeBridge(
             val guestWorkspacePath = "/workspace/$projectSlug"
             val contextPrompt = buildContextPrompt(prompt, conversationHistory, guestWorkspacePath, projectKind)
             val command = listOf("/usr/local/bin/dsh", "--profile", "sdk")
-            Log.d("DshBridge", "Route: ${route.name}, Model: ${provider.model}")
+            AppLogger.info("dsh", "session_start route=${route.name} model=${provider.model}")
             val process = installer.process(
                 installed.proot,
                 installed.rootfs,
@@ -154,10 +154,10 @@ class DshRuntimeBridge(
                 prompt = contextPrompt,
             )
             val exit = process.waitFor()
-            Log.d("DshBridge", "SDK process exited with code $exit")
+            AppLogger.info("dsh", "process_exited code=$exit")
             val changed = checkpoints.changedFiles(workspace, before)
             if (changed.isNotEmpty()) {
-                Log.d("DshBridge", "Changed files: $changed")
+                AppLogger.info("dsh", "files_changed count=${changed.size}")
                 checkpoints.saveChangedPaths(projectId, changed)
                 val details = checkpoints.buildChangeDetails(projectId, workspace, checkpoints.readChangedPaths(projectId))
                 eventBus.emit(RuntimeEvent.FilesChanged(sessionId, details))
@@ -179,7 +179,7 @@ class DshRuntimeBridge(
                 error(sdkResult.failure.ifBlank { "DeepSeek Harness stopped with exit code $exit" })
             }
         }.onFailure { error ->
-            Log.e("DshBridge", "Session failed", error)
+            AppLogger.error("dsh", "session_failed", error)
             val message = friendlyError(error)
             emitFailureOnce(sessionId, message)
             if (userStopRequested) {
@@ -334,7 +334,7 @@ class DshRuntimeBridge(
             ) {
                 closeInput()
                 forcedShutdown = true
-                Log.w("DshBridge", "SDK acknowledged completion but did not exit; stopping its runtime wrapper")
+                AppLogger.warn("dsh", "process_wrapper_stopped_after_completion")
                 process.destroyForcibly()
             }
             val available = nativeProcess.outputFile.length() - outputOffset
@@ -681,7 +681,7 @@ class DshRuntimeBridge(
                     .putExtra(RuntimeExecutionService.EXTRA_DETAIL, detail),
             )
         }.onFailure { error ->
-            Log.w("DshBridge", "Could not post task result notification", error)
+            AppLogger.warn("dsh", "task_result_notification_failed", error)
             context.stopService(android.content.Intent(context, RuntimeExecutionService::class.java))
         }
     }
