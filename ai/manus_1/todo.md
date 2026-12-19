@@ -21,7 +21,7 @@
 - [x] Add JVM tests for secret redaction and bounded formatted records.
 - [x] Run `git diff --check`, XML parsing, and stale-symbol/direct-Log scans.
 - [x] Attempt focused Gradle tests; blocked before test execution because Android SDK/`ANDROID_HOME` is unavailable in the sandbox.
-- [ ] Update memory after validation, commit/push, dispatch onlineDebug APK workflow, and provide the latest available APK without waiting.
+- [x] Update memory after validation, commit/push as `0f77c7f`, dispatch onlineDebug workflow `50456094967`, and provide the latest already-available APK without waiting for the new run.
 
 ## Completed
 

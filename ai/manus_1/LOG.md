@@ -29,3 +29,6 @@
 - Added lifecycle and Antigravity event markers, replaced the misleading Antigravity-only Settings card with app-wide log share/clear controls, and updated FileProvider paths/resources.
 - Added JVM redaction/formatting tests. `git diff --check`, XML parsing, and stale-symbol/direct-Log scans pass. Gradle validation, memory finalization, commit/push, workflow dispatch, and APK delivery remain unfinished.
 - Focused Gradle tests were attempted with `AppLoggerTest` and `DeveloperDiagnosticsTest` but failed during configuration because no Android SDK/`ANDROID_HOME` is configured; no tests ran. Resource-key validation also passed. Memory now records the limitation; commit/push and CI APK delivery are next.
+- Committed the logging integration and memory updates as `0f77c7f` with the Manus co-author trailer and pushed it to `origin/main`.
+- Dispatched `onlineDebug` workflow run `50456094967` for the pushed commit; it is `in_progress` and intentionally not awaited.
+- Verified the previously successful APK at `build-artifacts-restart/online/debug/app-online-debug.apk` (104 MB), SHA-256 `d2e377971f12575045c9577c5cbc99eb2757b2310bfc4fb118f8798f060bce94`, for immediate delivery while CI builds the logging commit.
