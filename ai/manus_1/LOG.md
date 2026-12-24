@@ -59,3 +59,8 @@
 - Exact error: `PocketDevApp.kt:6061:61 No parameter with name 'initialFirstVisibleItemIndex' found.`
 - Corrected the per-file read-only viewport initialization to `LazyListState(firstVisibleItemIndex = initialReadLine)`, matching the installed Compose API. `git diff --check` passes.
 - Commit/push and replacement workflow dispatch remain to be completed; do not wait for the replacement action.
+
+
+## 2026-12-24 APK correction delivery
+- Committed the Compose API correction and handoff updates as `1db26a8` and pushed to `origin/main`.
+- Dispatched replacement `onlineDebug` workflow `51548067692`: https://github.com/harshlalvani157-wq/pocket-ide/actions/runs/51548067692. It is pending and intentionally not awaited.

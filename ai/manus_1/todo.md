@@ -208,4 +208,4 @@ Environment limitation remains: local Android Gradle compilation may be unavaila
 ## APK compile failure correction (2026-12-24)
 - [x] Diagnose run `51547536996`: unsupported `LazyListState(initialFirstVisibleItemIndex = ...)` parameter.
 - [x] Replace it with Compose-compatible `firstVisibleItemIndex`; `git diff --check` passes.
-- [ ] Commit/push the correction and dispatch replacement `onlineDebug` workflow without waiting.
+- [x] Commit/push correction as `1db26a8` and dispatch replacement `onlineDebug` workflow `51548067692` without waiting.
