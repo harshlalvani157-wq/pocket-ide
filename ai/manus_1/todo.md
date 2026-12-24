@@ -183,3 +183,18 @@ Environment limitation remains: local Android Gradle compilation may be unavaila
 - [x] Preserve explicit model/effort selection for normal Antigravity tasks.
 - [x] Run focused static checks and `git diff --check`.
 - [x] Receive explicit authorization to commit, push, and start the APK workflow.
+
+## Pocket editor autosave and Super Editor repair (2026-12-24)
+- [x] Review the attached app log and confirm whether it contains editor evidence; it is lifecycle-only.
+- [x] Diagnose autosave edit-mode exit, stale opened-file state, unreliable path switching, missing Super Editor propagation, and modern edit-capability inconsistency.
+- [x] Preserve `editing = true` and update saved content/fingerprint in place after autosave.
+- [x] Add direct path-based opened-file selection and synchronize active/list state for existing, new, and issue-driven opens.
+- [x] Preserve per-file drafts while switching and carry active Super Editor mode to the next file.
+- [x] Run `git diff --check` and callback/stale-symbol scans.
+- [ ] Run focused Android/JVM tests in an SDK-enabled environment; local Gradle configuration is blocked by missing Android SDK.
+- [ ] Obtain fresh authorization before commit, push, or APK workflow delivery.
+
+## Multi-file viewport and full tracing follow-up (2026-12-24)
+- [x] Preserve each open file's read-only line and editable scroll offset when switching files.
+- [x] Extend privacy-safe lifecycle, navigation, and editor action tracing with stable non-reversible file keys.
+- [ ] Validate the new logging and viewport changes in an SDK-enabled Android build and on-device multi-file switching.

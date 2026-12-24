@@ -2063,7 +2063,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             else -> root.walkTopDown().firstOrNull { it.isFile && it.name == File(path).name }
         } ?: return
         val relative = resolved.relativeTo(root).invariantSeparatorsPath
-        _state.update { it.copy(openedFile = OpenedFileState(path = relative, targetLine = issue.line, targetColumn = issue.column)) }
+        val current = _state.value
+        val keepEditorMode = current.openedFile?.editing == true
+        val existing = current.openedFiles.firstOrNull { it.path == relative }
+        val opened = (existing ?: OpenedFileState(path = relative, editing = keepEditorMode)).copy(
+            editing = existing?.editing == true || keepEditorMode,
+            targetLine = issue.line,
+            targetColumn = issue.column,
+        )
+        _state.update {
+            it.copy(
+                openedFile = opened,
+                openedFiles = if (existing == null) it.openedFiles + opened else it.openedFiles.map { file ->
+                    if (file.path == relative) opened else file
+                },
+            )
+        }
         loadOpenedFile(project, relative, issue.line, issue.column)
     }
 
@@ -4377,14 +4392,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun selectOpenedFile(path: String) {
+        val current = _state.value
+        val opened = current.openedFiles.firstOrNull { it.path == path } ?: return
+        val keepEditorMode = current.openedFile?.editing == true
+        AppLogger.info(
+            "editor",
+            "file_selected path_key=${AppLogger.pathKey(path)} previous_key=${current.openedFile?.path?.let(AppLogger::pathKey)} open_count=${current.openedFiles.size}",
+        )
+        updateOpenedFile(opened.copy(editing = opened.editing || keepEditorMode))
+    }
+
     fun openFile(entry: WorkspaceEntry) {
         if (entry.isDirectory) return
         val project = _state.value.activeProject ?: return
-        val existing = _state.value.openedFiles.firstOrNull { it.path == entry.path }
+        val current = _state.value
+        // "Super editor" is represented by the active file's editing state. Carry it to the
+        // next file so switching tabs or opening a new file does not silently leave edit mode.
+        val keepEditorMode = current.openedFile?.editing == true
+        val existing = current.openedFiles.firstOrNull { it.path == entry.path }
+        AppLogger.info(
+            "editor",
+            "file_open_requested path_key=${AppLogger.pathKey(entry.path)} existing=${existing != null} carry_edit=$keepEditorMode open_count=${current.openedFiles.size}",
+        )
         if (existing != null) {
-            _state.update { it.copy(openedFile = existing) }
+            updateOpenedFile(existing.copy(editing = existing.editing || keepEditorMode))
         } else {
-            val opened = OpenedFileState(path = entry.path)
+            val opened = OpenedFileState(path = entry.path, editing = keepEditorMode)
             _state.update { it.copy(openedFile = opened, openedFiles = it.openedFiles + opened) }
             loadOpenedFile(project, entry.path)
         }
@@ -4392,6 +4426,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun loadOpenedFile(project: Project, path: String, targetLine: Int? = null, targetColumn: Int? = null) {
+        AppLogger.debug(
+            "editor",
+            "file_load_started path_key=${AppLogger.pathKey(path)} target_line=${targetLine ?: 0} target_column=${targetColumn ?: 0}",
+        )
         viewModelScope.launch {
             val loaded = withContext(Dispatchers.IO) {
                 val file = safeWorkspaceFile(project, path)
@@ -4428,9 +4466,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             if (_state.value.openedFiles.any { it.path == path }) {
                 val saved = restoredFileSessions[path]
+                val keepEditorMode = _state.value.openedFile?.let { it.path == path && it.editing } == true
                 val updated = loaded.copy(
                     draft = saved?.draft ?: loaded.draft,
-                    editing = saved?.editing ?: loaded.editing,
+                    editing = saved?.editing == true || loaded.editing || keepEditorMode,
                     dirty = saved?.dirty == true && saved.draft != loaded.content,
                     targetLine = targetLine,
                     targetColumn = targetColumn,
@@ -4442,6 +4481,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
                 persistOpenFileSession()
+                AppLogger.info(
+                    "editor",
+                    "file_load_finished path_key=${AppLogger.pathKey(path)} loaded=${loaded.content != null} read_only=${loaded.readOnlyReason != null} editing=${updated.editing} dirty=${updated.dirty}",
+                )
             }
         }
     }
@@ -4454,6 +4497,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun closeFile(path: String) {
         val current = _state.value
+        AppLogger.info(
+            "editor",
+            "file_closed path_key=${AppLogger.pathKey(path)} active=${current.openedFile?.path == path} remaining=${current.openedFiles.count { it.path != path }}",
+        )
         val remaining = current.openedFiles.filterNot { it.path == path }
         val active = current.openedFile
         val nextActive = when {
@@ -4467,7 +4514,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun updateOpenedFile(updated: OpenedFileState) {
         _state.update { current ->
             current.copy(
-                openedFile = updated,
+                openedFile = if (current.openedFile?.path == updated.path) updated else current.openedFile,
                 openedFiles = current.openedFiles.map { if (it.path == updated.path) updated else it },
             )
         }
@@ -4479,19 +4526,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val opened = current.openedFile ?: return
         if (opened.loading || opened.readOnlyReason != null || opened.content == null ||
             current.isRunning || current.projectTerminalRunning || current.androidBuildRunning
-        ) return
+        ) {
+            AppLogger.debug("editor", "edit_start_blocked path_key=${AppLogger.pathKey(opened.path)}")
+            return
+        }
+        AppLogger.info("editor", "edit_started path_key=${AppLogger.pathKey(opened.path)} chars=${opened.content.length}")
         updateOpenedFile(opened.copy(editing = true, draft = opened.content, dirty = false, conflict = false))
     }
 
     fun updateFileDraft(value: String) {
         val opened = _state.value.openedFile ?: return
-        if (!opened.editing || opened.saving) return
+        if (!opened.editing) return
+        AppLogger.debug(
+            "editor",
+            "draft_changed path_key=${AppLogger.pathKey(opened.path)} chars=${value.length} dirty=${value != opened.content}",
+        )
         updateOpenedFile(opened.copy(draft = value, dirty = value != opened.content, conflict = false))
         scheduleFileAutosave()
     }
 
     fun cancelFileEdit() {
         val opened = _state.value.openedFile ?: return
+        AppLogger.info("editor", "edit_cancelled path_key=${AppLogger.pathKey(opened.path)} dirty=${opened.dirty}")
         updateOpenedFile(opened.copy(editing = false, draft = opened.content.orEmpty(), dirty = false, conflict = false))
         fileAutosaveJob?.cancel()
     }
@@ -4499,6 +4555,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun reloadOpenedFile() {
         val project = _state.value.activeProject ?: return
         val path = _state.value.openedFile?.path ?: return
+        AppLogger.info("editor", "file_reload_requested path_key=${AppLogger.pathKey(path)}")
         updateOpenedFile(OpenedFileState(path = path))
         loadOpenedFile(project, path)
     }
@@ -4515,6 +4572,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (!opened.editing || opened.saving || !opened.dirty || current.isRunning ||
             current.projectTerminalRunning || current.androidBuildRunning
         ) return
+        AppLogger.info("editor", "save_started path_key=${AppLogger.pathKey(opened.path)} chars=${opened.draft.length}")
         updateOpenedFile(opened.copy(saving = true, conflict = false))
         fileAutosaveJob?.cancel()
         viewModelScope.launch {
@@ -4522,7 +4580,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 runCatching {
                     val file = safeWorkspaceFile(project, opened.path) ?: error("unsafe_path")
                     if (opened.originalFingerprint == null || fingerprint(file) != opened.originalFingerprint) {
-                        return@runCatching false
+                        return@runCatching null
                     }
                     var normalized = opened.draft.replace("\r\n", "\n").replace('\r', '\n')
                     normalized = normalized.trimEnd('\n') + if (opened.hadTrailingNewline) "\n" else ""
@@ -4542,27 +4600,60 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     } finally {
                         temporary.delete()
                     }
-                    true
+                    normalized to fingerprint(file)
                 }
             }
             when {
-                result.getOrNull() == false -> _state.value.openedFile?.let { current ->
-                    updateOpenedFile(current.copy(saving = false, conflict = true))
-                }
+                result.isSuccess && result.getOrNull() == null ->
+                    updateOpenedFileAtPath(opened.path) { current ->
+                        AppLogger.warn("editor", "save_conflict path_key=${AppLogger.pathKey(opened.path)}")
+                        current.copy(saving = false, conflict = true)
+                    }
                 result.isSuccess -> {
+                    val saved = result.getOrThrow() ?: return@launch
+                    val (savedContent, savedFingerprint) = saved
                     restoredFileSessions = restoredFileSessions - opened.path
-                    persistOpenFileSession()
                     _state.update { it.copy(toastMessage = str(R.string.file_saved)) }
                     invalidateFolderMetadata(project.id, listOf(opened.path))
                     refreshProjectFiles()
-                    loadOpenedFile(project, opened.path)
+                    updateOpenedFileAtPath(opened.path) { current ->
+                        val hasNewerDraft = current.draft != opened.draft
+                        current.copy(
+                            content = savedContent,
+                            draft = if (hasNewerDraft) current.draft else savedContent,
+                            originalFingerprint = savedFingerprint,
+                            dirty = hasNewerDraft && current.draft != savedContent,
+                            saving = false,
+                            conflict = false,
+                            editing = true,
+                        )
+                    }
+                    AppLogger.info("editor", "save_succeeded path_key=${AppLogger.pathKey(opened.path)}")
+                    if (_state.value.openedFile?.path == opened.path && _state.value.openedFile?.dirty == true) {
+                        scheduleFileAutosave()
+                    }
                 }
-                else -> _state.value.openedFile?.let { current ->
+                else -> {
                     _state.update { it.copy(toastMessage = str(R.string.file_save_failed)) }
-                    updateOpenedFile(current.copy(saving = false))
+                    AppLogger.error("editor", "save_failed path_key=${AppLogger.pathKey(opened.path)}", result.exceptionOrNull())
+                    updateOpenedFileAtPath(opened.path) { current -> current.copy(saving = false) }
                 }
             }
         }
+    }
+
+    private fun updateOpenedFileAtPath(path: String, transform: (OpenedFileState) -> OpenedFileState) {
+        _state.update { current ->
+            val existing = current.openedFiles.firstOrNull { it.path == path }
+                ?: current.openedFile?.takeIf { it.path == path }
+                ?: return@update current
+            val updated = transform(existing)
+            current.copy(
+                openedFile = if (current.openedFile?.path == path) updated else current.openedFile,
+                openedFiles = current.openedFiles.map { if (it.path == path) updated else it },
+            )
+        }
+        persistOpenFileSession()
     }
 
 

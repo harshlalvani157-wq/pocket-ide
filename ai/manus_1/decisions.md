@@ -51,3 +51,17 @@
 - Reset the saved conversation only for confirmed invalid-project/trajectory markers; ordinary missing-conversation warnings are not sufficient evidence.
 - Invalidate saved auth only for `ANTIGRAVITY_SIGN_IN_MESSAGE`; transient network, quota, model, ineligible-account, and stale-conversation messages must not force a sign-out.
 - Bound interactive auth and escalate process cleanup so disconnect/reconnect cannot leave an orphan process or permanently busy controller.
+
+## Editor state continuity decision (2026-12-24)
+
+Treat the active file's `editing` flag as the current Super Editor mode and carry it only when selecting/opening another file; retain each file's own draft, dirty, and editing state in `openedFiles`. All per-path transitions must update both `openedFile` and the matching `openedFiles` element together. Autosave success must update the existing per-path state in place, including the new fingerprint, rather than reloading the file and reconstructing edit mode. Tab and drawer selection must use an opened-file path callback, not a lookup through the currently visible workspace list. This preserves drafts during switching and prevents asynchronous save/load work from changing the wrong active file.
+
+The editor fix remains local and uncommitted until the user explicitly authorizes commit, push, or APK workflow delivery.
+
+## Editor viewport continuity decision (2026-12-24)
+
+The read-only and editable code surfaces must retain path-scoped viewport state across the `editing` branch transition. Do not key editor text, undo history, or viewport state by `file.editing`; entering edit mode is a mode change, not a new document. When transitioning from read-only code, initialize the editable scroll offset from the read-only list's first visible line.
+
+## Multi-file viewport and diagnostic tracing decision (2026-12-24)
+
+Store editor viewport state by opened-file path, not by the currently active composable instance. Keep separate read-only line and editable pixel-offset maps, and use the read-only line only when a file has no prior editable offset. For diagnostics, emit event summaries and stable non-reversible path keys; never log file contents or raw paths. Lifecycle and navigation events should be recorded alongside editor/runtime events so an attached app log can reconstruct user-visible transitions.

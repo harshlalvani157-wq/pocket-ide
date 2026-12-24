@@ -73,14 +73,30 @@ class MainActivity : ComponentActivity() {
         AppLogger.debug("lifecycle", "activity_started")
     }
 
+    override fun onResume() {
+        super.onResume()
+        AppLogger.debug("lifecycle", "activity_resumed")
+    }
+
+    override fun onPause() {
+        AppLogger.debug("lifecycle", "activity_paused")
+        super.onPause()
+    }
+
     override fun onStop() {
         AppLogger.debug("lifecycle", "activity_stopped")
         super.onStop()
     }
 
+    override fun onDestroy() {
+        AppLogger.debug("lifecycle", "activity_destroyed changing_config=${isChangingConfigurations}")
+        super.onDestroy()
+    }
+
     @Suppress("DEPRECATION")
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        AppLogger.debug("lifecycle", "memory_trim level=$level")
         if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
             mainViewModel.releaseMemoryCaches()
         }

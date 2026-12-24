@@ -32,3 +32,19 @@
 - Committed the logging integration and memory updates as `0f77c7f` with the Manus co-author trailer and pushed it to `origin/main`.
 - Dispatched `onlineDebug` workflow run `50456094967` for the pushed commit; it is `in_progress` and intentionally not awaited.
 - Verified the previously successful APK at `build-artifacts-restart/online/debug/app-online-debug.apk` (104 MB), SHA-256 `d2e377971f12575045c9577c5cbc99eb2757b2310bfc4fb118f8798f060bce94`, for immediate delivery while CI builds the logging commit.
+
+## 2026-12-24 editor-state repair
+- Reviewed the supplied `/home/ubuntu/upload/app.log`; it contains only activity lifecycle records and no editor/autosave/open-file diagnostics, so the editor diagnosis is source-based.
+- Independent code review identified the autosave reload resetting `editing`, stale divergence between `openedFile` and `openedFiles` when selecting an existing file, workspace-list-dependent tab switching, modern-mode edit capability being hard-coded true, and issue-driven file opening bypassing the opened-file invariant.
+- Implemented local fixes in `MainViewModel.kt` and `PocketDevApp.kt`: autosave writes saved content/fingerprint into the existing per-path state and retains edit mode; newer drafts during an in-flight save are preserved and rescheduled; selecting/opening files carries Super Editor continuity; direct `selectOpenedFile(path)` switching no longer depends on `workspaceFiles`; all active/list updates stay synchronized; issue-driven opens add/update the opened-file entry; modern edit controls use the same runtime capability predicate.
+- Follow-up correction: `updateFileDraft()` no longer rejects input while `saving`; save completion compares the captured draft with the current draft and schedules another autosave when needed.
+- `git diff --check` and stale callback-symbol scans pass. Focused Gradle validation was attempted but stopped during configuration because the sandbox has no Android SDK/`ANDROID_HOME`; no tests ran. Changes remain uncommitted and unpushed pending fresh delivery authorization.
+
+## 2026-12-24 editor position follow-up
+- User reported that scrolling to about line 87 and entering edit mode jumps back to line 1. Source review confirmed the read-only `LazyColumn` state was created only inside the non-editing branch, while edit mode created a fresh `ScrollState(0)`; `editorValue` and undo history were also keyed by `file.editing`.
+- Moved the read-only list state and editable scroll state to path-scoped composition state, carried the visible read-only line into the editable scroll offset on entry, and keyed editor text/history only by file path. `git diff --check` passes; no new logs are needed to diagnose this behavior.
+
+## 2026-12-24 multi-file viewport and tracing follow-up
+- User requested that each open file remember its own line when switching between files, and that app diagnostics become more useful for debugging. Added path-keyed read-only line indices and editable pixel offsets in `FileViewerScreen`; switching A→B→A now restores each file's own viewport. The read-to-edit handoff still carries the current read line.
+- Extended privacy-safe tracing with activity resume/pause/destroy and memory pressure events, workspace navigation changes, safe per-file key tracing, and editor open/select/load/close/edit/draft/save/conflict/reload events. Added `AppLogger.pathKey()` so logs can correlate a file without recording its path. No source contents, prompts, commands, URLs, tokens, or credentials are logged.
+- `git diff --check` remains required after final validation; Android Gradle tests/build remain blocked locally by the missing SDK.

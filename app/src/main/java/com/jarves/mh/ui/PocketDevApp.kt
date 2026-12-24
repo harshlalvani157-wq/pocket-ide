@@ -22,6 +22,7 @@ import android.webkit.WebViewClient
 import android.webkit.WebChromeClient
 import android.widget.Toast
 import com.jarves.mh.BuildConfig
+import com.jarves.mh.data.AppLogger
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -199,6 +200,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -565,6 +567,7 @@ fun PocketDevApp(viewModel: MainViewModel = viewModel()) {
             onSaveWorkspaceFileCopy = viewModel::saveWorkspaceFileCopy,
             onSaveWorkspaceEntryCopy = viewModel::saveWorkspaceEntryCopy,
             onOpenFile = viewModel::openFile,
+            onSelectOpenedFile = viewModel::selectOpenedFile,
             onCloseFile = viewModel::closeFile,
             onCloseOpenedFile = viewModel::closeFile,
             onBeginFileEdit = viewModel::beginFileEdit,
@@ -4579,6 +4582,7 @@ private fun WorkspaceScreen(
     onSaveWorkspaceFileCopy: (String, Uri) -> Unit,
     onSaveWorkspaceEntryCopy: (String, Boolean, Uri) -> Unit,
     onOpenFile: (WorkspaceEntry) -> Unit,
+    onSelectOpenedFile: (String) -> Unit,
     onCloseFile: () -> Unit,
     onCloseOpenedFile: (String) -> Unit = { onCloseFile() },
     onBeginFileEdit: () -> Unit,
@@ -4811,6 +4815,9 @@ private fun WorkspaceScreen(
     var selectedTab by rememberSaveable { mutableStateOf(WorkspaceTab.CHAT) }
     var showChats by rememberSaveable { mutableStateOf(false) }
     var showAndroidBuild by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(selectedTab) {
+        AppLogger.info("navigation", "workspace_tab_changed tab=${selectedTab.name}")
+    }
     LaunchedEffect(selectedTab, state.codeServerRunning) {
         if (selectedTab == WorkspaceTab.EDITOR && state.codeServerRunning) editorFullscreen = true
     }
@@ -4868,7 +4875,7 @@ private fun WorkspaceScreen(
             workspaceFiles = state.workspaceFiles,
             modernMode = modernFilesMode,
             onOpenWorkspaceFile = onOpenFile,
-            onSelectOpenFile = { path -> state.workspaceFiles.firstOrNull { it.path == path }?.let(onOpenFile) },
+            onSelectOpenFile = onSelectOpenedFile,
             onCloseOpenedFile = onCloseOpenedFile,
             editingAllowed = !state.isRunning && !state.projectTerminalRunning && !state.androidBuildRunning,
             onClose = {
@@ -5056,7 +5063,7 @@ private fun WorkspaceScreen(
                     onRefresh = onRefreshFiles,
                     onLoadDirectory = onLoadProjectDirectory,
                     onOpenFile = onOpenFile,
-                    onSelectOpenFile = { path -> state.workspaceFiles.firstOrNull { it.path == path }?.let(onOpenFile) },
+                    onSelectOpenFile = onSelectOpenedFile,
                     onCloseFile = onCloseFile,
                     onCloseOpenedFile = onCloseOpenedFile,
                     onBeginEdit = onBeginFileEdit,
@@ -5068,6 +5075,7 @@ private fun WorkspaceScreen(
                     drawerTopInset = cameraSafeTop,
                     modernMode = modernFilesMode,
                     onModernModeChange = { modernFilesMode = it },
+                    editingAllowed = !state.isRunning && !state.projectTerminalRunning && !state.androidBuildRunning,
                     onUseSuggestedProjectRoot = onUseSuggestedProjectRoot,
                     selectionMode = exportSelectionMode,
                     exportSelection = exportSelection,
@@ -6038,9 +6046,42 @@ private fun FileViewerScreen(
         )
     }
     var findQuery by remember { mutableStateOf("") }
-    var editorValue by remember(file.path, file.editing) { mutableStateOf(TextFieldValue(file.draft)) }
-    var undoHistory by remember(file.path, file.editing) { mutableStateOf(emptyList<TextFieldValue>()) }
-    var redoHistory by remember(file.path, file.editing) { mutableStateOf(emptyList<TextFieldValue>()) }
+    // Keep these states keyed only by path. Keying them by `file.editing` recreates the text
+    // value and scroll position when entering edit mode, which jumps a file back to line 1.
+    var editorValue by remember(file.path) { mutableStateOf(TextFieldValue(file.draft)) }
+    var undoHistory by remember(file.path) { mutableStateOf(emptyList<TextFieldValue>()) }
+    var redoHistory by remember(file.path) { mutableStateOf(emptyList<TextFieldValue>()) }
+    val readLineByPath = remember { mutableStateMapOf<String, Int>() }
+    val editorOffsetByPath = remember { mutableStateMapOf<String, Int>() }
+    val density = LocalDensity.current
+    val lineHeightPx = with(density) { 19.sp.toPx() + 2.dp.toPx() }
+    val initialReadLine = readLineByPath[file.path]
+        ?: file.targetLine?.minus(1)?.coerceAtLeast(0)
+        ?: 0
+    val codeListState = remember(file.path) { LazyListState(initialFirstVisibleItemIndex = initialReadLine) }
+    val editorVertical = remember(file.path) {
+        androidx.compose.foundation.ScrollState(editorOffsetByPath[file.path] ?: 0)
+    }
+    val hadEditorOffset = editorOffsetByPath.containsKey(file.path)
+    LaunchedEffect(file.path, codeListState.firstVisibleItemIndex) {
+        readLineByPath[file.path] = codeListState.firstVisibleItemIndex
+    }
+    LaunchedEffect(file.path, file.editing, editorVertical.value) {
+        if (file.editing) editorOffsetByPath[file.path] = editorVertical.value
+    }
+    LaunchedEffect(file.path, file.editing) {
+        if (file.editing && editorVertical.value == 0 && codeListState.firstVisibleItemIndex > 0 &&
+            !hadEditorOffset
+        ) {
+            editorVertical.scrollTo((codeListState.firstVisibleItemIndex * lineHeightPx).roundToInt())
+        }
+    }
+    LaunchedEffect(file.path) {
+        AppLogger.debug(
+            "editor",
+            "viewer_open path_key=${AppLogger.pathKey(file.path)} mode=${if (file.editing) "edit" else "read"} line=${initialReadLine + 1}",
+        )
+    }
     val matches = remember(editorValue.text, findQuery) {
         if (findQuery.isBlank()) emptyList() else buildList {
             var start = 0
@@ -6286,7 +6327,6 @@ private fun FileViewerScreen(
                     EmptyState(Icons.Default.Description, stringResource(R.string.no_content), stringResource(reason))
                 }
                 file.editing -> {
-                    val vertical = rememberScrollState()
                     val horizontal = rememberScrollState()
                     Column(Modifier.fillMaxSize().background(codeBackground)) {
                         CompositionLocalProvider(LocalContentColor provides codeText) {
@@ -6382,7 +6422,7 @@ private fun FileViewerScreen(
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                         Row(
-                            Modifier.fillMaxSize().verticalScroll(vertical),
+                            Modifier.fillMaxSize().verticalScroll(editorVertical),
                             verticalAlignment = Alignment.Top,
                         ) {
                             Text(
@@ -6432,11 +6472,6 @@ private fun FileViewerScreen(
                 }
                 else -> {
                     // Code / plain-text viewer
-                    val codeListState = rememberLazyListState()
-                    val targetIndex = file.targetLine?.minus(1)?.coerceAtLeast(0)
-                    LaunchedEffect(file.path, targetIndex) {
-                        if (targetIndex != null) codeListState.scrollToItem(targetIndex)
-                    }
                     LazyColumn(
                         state = codeListState,
                         contentPadding = PaddingValues(0.dp),
@@ -6446,7 +6481,7 @@ private fun FileViewerScreen(
                     ) {
                         val lines = file.content.lines()
                         items(lines.size) { idx ->
-                            val isTargetLine = idx == targetIndex
+                            val isTargetLine = idx == file.targetLine?.minus(1)?.coerceAtLeast(0)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -6539,6 +6574,7 @@ private fun ModernFilesWorkspace(
     onLoadDirectory: (String) -> Unit,
     onOpenFile: (WorkspaceEntry) -> Unit,
     onSelectOpenFile: (String) -> Unit,
+    editingAllowed: Boolean,
     onCloseFile: () -> Unit,
     onCloseOpenedFile: (String) -> Unit,
     onBeginEdit: () -> Unit,
@@ -6659,7 +6695,7 @@ private fun ModernFilesWorkspace(
                     modernMode = true,
                     onOpenWorkspaceFile = onOpenFile,
                     onSelectOpenFile = onSelectOpenFile,
-                    editingAllowed = true,
+                    editingAllowed = editingAllowed,
                     onClose = onCloseFile,
                     onBeginEdit = onBeginEdit,
                     onDraftChange = onDraftChange,
@@ -7155,6 +7191,7 @@ private fun FilesTab(
     onLoadDirectory: (String) -> Unit,
     onOpenFile: (WorkspaceEntry) -> Unit,
     onSelectOpenFile: (String) -> Unit = {},
+    editingAllowed: Boolean = true,
     onCloseFile: () -> Unit = {},
     onCloseOpenedFile: (String) -> Unit = { onCloseFile() },
     drawerTopInset: androidx.compose.ui.unit.Dp = 0.dp,
@@ -7224,6 +7261,7 @@ private fun FilesTab(
             onLoadDirectory = onLoadDirectory,
             onOpenFile = onOpenFile,
             onSelectOpenFile = onSelectOpenFile,
+            editingAllowed = editingAllowed,
             onCloseFile = onCloseFile,
             onCloseOpenedFile = onCloseOpenedFile,
             drawerTopInset = drawerTopInset,

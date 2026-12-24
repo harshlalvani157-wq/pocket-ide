@@ -40,6 +40,9 @@ object AppLogger {
 
     fun currentLogFile(context: Context): File = File(context.filesDir, "$LOG_DIRECTORY/$CURRENT_FILE")
 
+    /** Stable within a process, non-reversible identifier for a workspace path. */
+    fun pathKey(path: String): String = Integer.toUnsignedString(path.hashCode(), 16)
+
     fun clear(context: Context) {
         synchronized(lock) {
             currentLogFile(context).delete()
