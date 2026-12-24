@@ -1,4 +1,6 @@
 ## Current status / Next steps (verified 2026-12-24)
+- The first editor APK workflow `51547536996` failed at Kotlin compilation because `LazyListState` does not accept `initialFirstVisibleItemIndex` in this Compose version.
+- Corrected `PocketDevApp.kt` to use the compatible `firstVisibleItemIndex` constructor parameter. `git diff --check` passes; commit/push and replacement `onlineDebug` dispatch are next.
 - Repository: `https://github.com/harshlalvani157-wq/pocket-ide`, branch `main`; editor, per-file viewport, and diagnostics changes were committed/pushed as `aedebcd` (`Fix multi-file editor state and diagnostics`).
 - Editor bug fix is implemented in `MainViewModel.kt` and `PocketDevApp.kt`: autosave now updates the saved file in place without leaving edit mode, Super Editor continuity carries across existing/new files, opened-file selection uses a direct path callback, and `openedFile`/`openedFiles` are updated atomically.
 - Related code-review fixes included issue-driven file opening through the same opened-file invariant and consistent `editingAllowed` gating in modern Files mode. The supplied `/home/ubuntu/upload/app.log` remains lifecycle-only and contains no editor/autosave/open-file events.

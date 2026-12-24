@@ -203,3 +203,9 @@ Environment limitation remains: local Android Gradle compilation may be unavaila
 - [x] Obtain authorization to commit and push the editor, viewport, and diagnostics changes.
 - [x] Commit as `aedebcd` and push to `origin/main`.
 - [x] Dispatch `onlineDebug` APK workflow `51547536996` without waiting for completion.
+
+
+## APK compile failure correction (2026-12-24)
+- [x] Diagnose run `51547536996`: unsupported `LazyListState(initialFirstVisibleItemIndex = ...)` parameter.
+- [x] Replace it with Compose-compatible `firstVisibleItemIndex`; `git diff --check` passes.
+- [ ] Commit/push the correction and dispatch replacement `onlineDebug` workflow without waiting.

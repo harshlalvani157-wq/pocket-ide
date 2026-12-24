@@ -52,3 +52,10 @@
 ## 2026-12-24 editor delivery
 - With explicit user authorization, committed the editor, multi-file viewport, and expanded diagnostics work as `aedebcd` (`Fix multi-file editor state and diagnostics`) and pushed it to `origin/main`.
 - Dispatched the `onlineDebug` APK workflow as run `51547536996`: https://github.com/harshlalvani157-wq/pocket-ide/actions/runs/51547536996. Per instruction, the run was not awaited.
+
+
+## 2026-12-24 APK failure correction
+- The dispatched editor build `51547536996` failed at `:app:compileOnlineDebugKotlin`; Android SDK/native compilation had progressed successfully.
+- Exact error: `PocketDevApp.kt:6061:61 No parameter with name 'initialFirstVisibleItemIndex' found.`
+- Corrected the per-file read-only viewport initialization to `LazyListState(firstVisibleItemIndex = initialReadLine)`, matching the installed Compose API. `git diff --check` passes.
+- Commit/push and replacement workflow dispatch remain to be completed; do not wait for the replacement action.

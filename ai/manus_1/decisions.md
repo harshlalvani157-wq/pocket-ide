@@ -65,3 +65,7 @@ The read-only and editable code surfaces must retain path-scoped viewport state 
 ## Multi-file viewport and diagnostic tracing decision (2026-12-24)
 
 Store editor viewport state by opened-file path, not by the currently active composable instance. Keep separate read-only line and editable pixel-offset maps, and use the read-only line only when a file has no prior editable offset. For diagnostics, emit event summaries and stable non-reversible path keys; never log file contents or raw paths. Lifecycle and navigation events should be recorded alongside editor/runtime events so an attached app log can reconstruct user-visible transitions.
+
+
+## Compose viewport API compatibility decision (2026-12-24)
+- Use the named `firstVisibleItemIndex` parameter when constructing `LazyListState`; the installed Compose version rejects `initialFirstVisibleItemIndex`. Keep the existing path-keyed viewport design unchanged.

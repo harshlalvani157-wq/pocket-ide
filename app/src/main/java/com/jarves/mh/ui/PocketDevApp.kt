@@ -6058,7 +6058,7 @@ private fun FileViewerScreen(
     val initialReadLine = readLineByPath[file.path]
         ?: file.targetLine?.minus(1)?.coerceAtLeast(0)
         ?: 0
-    val codeListState = remember(file.path) { LazyListState(initialFirstVisibleItemIndex = initialReadLine) }
+    val codeListState = remember(file.path) { LazyListState(firstVisibleItemIndex = initialReadLine) }
     val editorVertical = remember(file.path) {
         androidx.compose.foundation.ScrollState(editorOffsetByPath[file.path] ?: 0)
     }
