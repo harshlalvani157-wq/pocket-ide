@@ -198,3 +198,8 @@ Environment limitation remains: local Android Gradle compilation may be unavaila
 - [x] Preserve each open file's read-only line and editable scroll offset when switching files.
 - [x] Extend privacy-safe lifecycle, navigation, and editor action tracing with stable non-reversible file keys.
 - [ ] Validate the new logging and viewport changes in an SDK-enabled Android build and on-device multi-file switching.
+
+## Editor delivery (2026-12-24)
+- [x] Obtain authorization to commit and push the editor, viewport, and diagnostics changes.
+- [x] Commit as `aedebcd` and push to `origin/main`.
+- [x] Dispatch `onlineDebug` APK workflow `51547536996` without waiting for completion.

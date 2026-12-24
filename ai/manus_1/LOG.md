@@ -48,3 +48,7 @@
 - User requested that each open file remember its own line when switching between files, and that app diagnostics become more useful for debugging. Added path-keyed read-only line indices and editable pixel offsets in `FileViewerScreen`; switching A→B→A now restores each file's own viewport. The read-to-edit handoff still carries the current read line.
 - Extended privacy-safe tracing with activity resume/pause/destroy and memory pressure events, workspace navigation changes, safe per-file key tracing, and editor open/select/load/close/edit/draft/save/conflict/reload events. Added `AppLogger.pathKey()` so logs can correlate a file without recording its path. No source contents, prompts, commands, URLs, tokens, or credentials are logged.
 - `git diff --check` remains required after final validation; Android Gradle tests/build remain blocked locally by the missing SDK.
+
+## 2026-12-24 editor delivery
+- With explicit user authorization, committed the editor, multi-file viewport, and expanded diagnostics work as `aedebcd` (`Fix multi-file editor state and diagnostics`) and pushed it to `origin/main`.
+- Dispatched the `onlineDebug` APK workflow as run `51547536996`: https://github.com/harshlalvani157-wq/pocket-ide/actions/runs/51547536996. Per instruction, the run was not awaited.
