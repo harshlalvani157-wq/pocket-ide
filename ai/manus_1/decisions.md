@@ -69,3 +69,7 @@ Store editor viewport state by opened-file path, not by the currently active com
 
 ## Compose viewport API compatibility decision (2026-12-24)
 - Use the named `firstVisibleItemIndex` parameter when constructing `LazyListState`; the installed Compose version rejects `initialFirstVisibleItemIndex`. Keep the existing path-keyed viewport design unchanged.
+
+
+## Read-only to edit viewport race decision (2026-12-27)
+- Treat presence of a path in `editorOffsetByPath` as evidence of a prior editable viewport. Do not create that entry with offset `0` during the first edit-mode composition; otherwise it can race the read-only line handoff and cause a jump to line 1.

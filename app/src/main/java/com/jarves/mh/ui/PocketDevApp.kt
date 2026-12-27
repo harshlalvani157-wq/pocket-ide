@@ -6062,16 +6062,20 @@ private fun FileViewerScreen(
     val editorVertical = remember(file.path) {
         androidx.compose.foundation.ScrollState(editorOffsetByPath[file.path] ?: 0)
     }
-    val hadEditorOffset = editorOffsetByPath.containsKey(file.path)
     LaunchedEffect(file.path, codeListState.firstVisibleItemIndex) {
         readLineByPath[file.path] = codeListState.firstVisibleItemIndex
     }
     LaunchedEffect(file.path, file.editing, editorVertical.value) {
-        if (file.editing) editorOffsetByPath[file.path] = editorVertical.value
+        // Do not create a zero editable offset on the first edit-mode composition. The
+        // read-only-to-edit handoff below needs to see that this file has no prior editor
+        // position so it can carry over the visible read-only line.
+        if (file.editing && (editorVertical.value != 0 || editorOffsetByPath.containsKey(file.path))) {
+            editorOffsetByPath[file.path] = editorVertical.value
+        }
     }
     LaunchedEffect(file.path, file.editing) {
         if (file.editing && editorVertical.value == 0 && codeListState.firstVisibleItemIndex > 0 &&
-            !hadEditorOffset
+            !editorOffsetByPath.containsKey(file.path)
         ) {
             editorVertical.scrollTo((codeListState.firstVisibleItemIndex * lineHeightPx).roundToInt())
         }

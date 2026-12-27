@@ -1,4 +1,6 @@
-## Current status / Next steps (verified 2026-12-24)
+## Current status / Next steps (verified 2026-12-27)
+- The attached `/home/ubuntu/upload/app.log` contains editor events from 2026-12-24 and confirms Super Editor propagation (`carry_edit=true`, new files loaded with `editing=true`) and autosave success, but it does not record viewport coordinates.
+- Source review found a viewport handoff race: the editable scroll tracker could create a zero offset before the read-only line was copied, preventing the line-preservation effect. The tracker now avoids creating that initial zero entry, and the handoff checks the path map directly. `git diff --check` passes; commit/push and APK workflow are next.
 - The first editor APK workflow `51547536996` failed at Kotlin compilation because `LazyListState` does not accept `initialFirstVisibleItemIndex` in this Compose version.
 - Corrected `PocketDevApp.kt` to use the compatible `firstVisibleItemIndex` constructor parameter. `git diff --check` passes. Correction commit `1db26a8` is pushed; replacement workflow `51548067692` is pending at https://github.com/harshlalvani157-wq/pocket-ide/actions/runs/51548067692. Do not wait for it.
 - Repository: `https://github.com/harshlalvani157-wq/pocket-ide`, branch `main`; editor, per-file viewport, and diagnostics changes were committed/pushed as `aedebcd` (`Fix multi-file editor state and diagnostics`).

@@ -209,3 +209,10 @@ Environment limitation remains: local Android Gradle compilation may be unavaila
 - [x] Diagnose run `51547536996`: unsupported `LazyListState(initialFirstVisibleItemIndex = ...)` parameter.
 - [x] Replace it with Compose-compatible `firstVisibleItemIndex`; `git diff --check` passes.
 - [x] Commit/push correction as `1db26a8` and dispatch replacement `onlineDebug` workflow `51548067692` without waiting.
+
+
+## Viewport handoff race correction (2026-12-27)
+- [x] Inspect attached app log; it confirms editor mode/autosave/Super Editor events but has no scroll-position records.
+- [x] Diagnose zero-offset race between editable scroll tracking and read-only-to-edit handoff.
+- [x] Prevent initial zero offset from blocking the line-preservation handoff; `git diff --check` passes.
+- [ ] Commit/push correction and dispatch replacement `onlineDebug` APK workflow.

@@ -64,3 +64,10 @@
 ## 2026-12-24 APK correction delivery
 - Committed the Compose API correction and handoff updates as `1db26a8` and pushed to `origin/main`.
 - Dispatched replacement `onlineDebug` workflow `51548067692`: https://github.com/harshlalvani157-wq/pocket-ide/actions/runs/51548067692. It is pending and intentionally not awaited.
+
+
+## 2026-12-27 viewport bug follow-up
+- Inspected the attached `/home/ubuntu/upload/app.log`. It records file loading, selection, edit start/cancel, Super Editor propagation, draft changes, and save success; it does not record scroll coordinates, so the line-jump diagnosis required source review.
+- Found that `editorOffsetByPath` could be populated with `0` on the first edit-mode composition before the read-only line handoff ran. That made the handoff skip the saved visible line.
+- Corrected `FileViewerScreen` so the tracker does not create an initial zero entry and the handoff checks the path map directly. `git diff --check` passes.
+- Commit/push and a replacement APK workflow remain next.
