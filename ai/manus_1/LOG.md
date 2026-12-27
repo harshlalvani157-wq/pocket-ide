@@ -71,3 +71,8 @@
 - Found that `editorOffsetByPath` could be populated with `0` on the first edit-mode composition before the read-only line handoff ran. That made the handoff skip the saved visible line.
 - Corrected `FileViewerScreen` so the tracker does not create an initial zero entry and the handoff checks the path map directly. `git diff --check` passes.
 - Commit/push and a replacement APK workflow remain next.
+
+
+## 2026-12-27 viewport correction delivery
+- Committed and pushed the viewport handoff race fix as `e258737`.
+- Dispatched replacement `onlineDebug` workflow `52081806991`: https://github.com/harshlalvani157-wq/pocket-ide/actions/runs/52081806991. It is pending and intentionally not awaited.

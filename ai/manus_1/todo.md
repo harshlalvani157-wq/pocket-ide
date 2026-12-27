@@ -215,4 +215,4 @@ Environment limitation remains: local Android Gradle compilation may be unavaila
 - [x] Inspect attached app log; it confirms editor mode/autosave/Super Editor events but has no scroll-position records.
 - [x] Diagnose zero-offset race between editable scroll tracking and read-only-to-edit handoff.
 - [x] Prevent initial zero offset from blocking the line-preservation handoff; `git diff --check` passes.
-- [ ] Commit/push correction and dispatch replacement `onlineDebug` APK workflow.
+- [x] Commit/push correction as `e258737` and dispatch replacement `onlineDebug` APK workflow `52081806991` without waiting.
