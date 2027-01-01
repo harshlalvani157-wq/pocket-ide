@@ -158,4 +158,26 @@
     <string name="ws_preview_external_blocked">External navigation is blocked in project preview</string>
     <string name="ws_open_url">Open URL</string>
     <string name="ws_refresh_preview">Refresh preview</string>
+    <string name="projects_search">Search projects</string>
+    <string name="projects_search_placeholder">Search by name or language</string>
+    <string name="projects_no_matching">No matching projects</string>
+    <string name="projects_category_all">All</string>
+    <string name="projects_category_create">New category</string>
+    <string name="projects_category_rename">Rename category</string>
+    <string name="projects_category_delete">Delete category</string>
+    <string name="projects_category_name">Category name</string>
+    <string name="projects_add_to_category">Categories</string>
+    <string name="projects_add_logo">Add logo</string>
+    <string name="projects_change_logo">Change logo</string>
+    <string name="projects_remove_logo">Remove logo</string>
+    <string name="projects_card_color">Card color</string>
+    <string name="projects_color_picker_title">Project card color</string>
+    <string name="projects_color_hex">Hex</string>
+    <string name="projects_color_reset">Reset default</string>
+    <string name="projects_color_apply">Apply</string>
+    <string name="chat_usage_limits">Usage &amp; limits</string>
+    <string name="chat_usage_5h">5-hour window</string>
+    <string name="chat_usage_weekly">Weekly window</string>
+    <string name="chat_usage_balance">Balance</string>
+    <string name="chat_usage_requests">%1$d requests</string>
 </resources>

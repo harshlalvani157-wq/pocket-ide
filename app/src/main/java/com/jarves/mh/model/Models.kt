@@ -170,6 +170,23 @@ enum class AndroidTemplate(val label: String) {
     XML("Kotlin + XML"),
 }
 
+data class ProjectCategory(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+)
+
+data class ModelUsageSnapshot(
+    val fiveHourUsed: Int = 0,
+    val fiveHourLimit: Int? = null,
+    val fiveHourResetText: String? = null,
+    val weeklyUsed: Int = 0,
+    val weeklyLimit: Int? = null,
+    val weeklyResetText: String? = null,
+    val balanceText: String? = null,
+    val statusNote: String? = null,
+    val updatedAtMillis: Long = System.currentTimeMillis(),
+)
+
 data class Project(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
@@ -181,6 +198,9 @@ data class Project(
     val kind: ProjectKind = ProjectKind.PROJECT,
     val type: ProjectType = ProjectType.GENERAL,
     val androidTemplate: AndroidTemplate? = null,
+    val categoryIds: List<String> = emptyList(),
+    val customColorHex: String? = null,
+    val customLogoPath: String? = null,
 ) {
     val formattedUpdatedAt: String
         get() {

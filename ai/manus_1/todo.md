@@ -231,3 +231,17 @@ Environment limitation remains: local Android Gradle compilation may be unavaila
 - [x] Verify `git diff --check` passes.
 - [x] User authorized push and APK build: committing, landing on `main`, and triggering `onlineDebug` workflow.
 - [ ] Verify both fixes on-device.
+
+## Multi-feature upgrade (2027-01-01)
+- [x] Implement Projects search button & inline filter field.
+- [x] Implement Telegram-style user-created categories (create/rename/delete/assign/filter).
+- [x] Implement custom project logo picker (downscaled PNG, remove option, cleanup on delete).
+- [x] Implement HSV project card color picker dialog (hex input, spectrum canvas, brightness slider, gradient card).
+- [x] Implement long-press `ModalBottomSheet` on project cards mirroring Files drawer style.
+- [x] Implement Chat model selector `Usage & limits` card (5h/7d local rolling counts + DeepSeek balance).
+- [x] Guard automatic model sync to cold start only (`startupModelSyncDone`).
+- [x] Update `cancelFileEdit()` to exit edit mode across all open files without closing them.
+- [x] Replace long-press drag with instant horizontal drag in `PocketAnimatedNavigationBar`.
+- [x] Verify `git diff --check` and XML validation (180 strings, 0 duplicates).
+- [x] User authorized push and APK build (keeping current usage card design first; reference screenshot saved as `photo-20270101-140045-20149l.jpg`).
+- [ ] Verify all 9 features on-device.

@@ -34,7 +34,9 @@ import com.jarves.mh.model.ChangeItem
 import com.jarves.mh.model.ChatMessage
 import com.jarves.mh.model.ChatAttachment
 import com.jarves.mh.model.DevStack
+import com.jarves.mh.model.ModelUsageSnapshot
 import com.jarves.mh.model.Project
+import com.jarves.mh.model.ProjectCategory
 import com.jarves.mh.model.ProjectKind
 import com.jarves.mh.model.ProjectType
 import com.jarves.mh.model.AndroidTemplate
@@ -306,6 +308,9 @@ data class AppUiState(
     val apiPingStatus: ApiPingStatus = ApiPingStatus.IDLE,
     val apiPingMessage: String? = null,
     val projects: List<Project> = emptyList(),
+    val projectCategories: List<ProjectCategory> = emptyList(),
+    val modelUsageByAgent: Map<AgentKind, ModelUsageSnapshot> = emptyMap(),
+    val modelUsageLoading: Boolean = false,
     val projectImporting: Boolean = false,
     val projectImportMessage: String? = null,
     val gitCloneRunning: Boolean = false,
@@ -669,6 +674,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (cleanedProjects.size != loadedProjects.size) {
             preferences.saveProjects(cleanedProjects)
             _state.update { it.copy(projects = cleanedProjects) }
+        }
+        val categories = preferences.loadProjectCategories()
+        val initialUsage = AgentKind.entries.associateWith { agent ->
+            buildLocalUsageSnapshot(agent)
+        }
+        _state.update { it.copy(projectCategories = categories, modelUsageByAgent = initialUsage) }
+        if (!startupModelSyncDone) {
+            startupModelSyncDone = true
+            AppLogger.info("models", "cold_start_model_sync_triggered")
+            refreshAntigravityModels(silent = true)
+            refreshModelUsage(_state.value.agentKind)
         }
     }
 
@@ -2955,10 +2971,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun refreshAntigravityModels() {
+    fun refreshAntigravityModels(silent: Boolean = false) {
         if (_state.value.antigravityModelsLoading || !installer.isAgentInstalled(AgentKind.ANTIGRAVITY)) return
         if (_state.value.antigravityAuth.status != AntigravityAuthStatus.SIGNED_IN) {
-            _state.update { it.copy(toastMessage = str(R.string.vm_antigravity_sign_in_first)) }
+            if (!silent) {
+                _state.update { it.copy(toastMessage = str(R.string.vm_antigravity_sign_in_first)) }
+            }
             return
         }
         _state.update { it.copy(antigravityModelsLoading = true) }
@@ -3020,13 +3038,103 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         },
                         onFailure = { error -> current.copy(
                             antigravityModelsLoading = false,
-                            toastMessage = error.message ?: str(R.string.vm_antigravity_models_load_failed),
+                            toastMessage = if (silent) current.toastMessage else (error.message ?: str(R.string.vm_antigravity_models_load_failed)),
                         ) },
                     )
                 }
             }
         }
     }
+
+    private fun buildLocalUsageSnapshot(
+        agent: AgentKind,
+        balanceText: String? = null,
+        statusNote: String? = null,
+    ): ModelUsageSnapshot {
+        val now = System.currentTimeMillis()
+        val fiveHoursAgo = now - 5L * 60L * 60L * 1000L
+        val timestamps = preferences.loadAgentUsageTimestamps(agent, now)
+        val fiveHourUsed = timestamps.count { it >= fiveHoursAgo }
+        val weeklyUsed = timestamps.size
+        return ModelUsageSnapshot(
+            fiveHourUsed = fiveHourUsed,
+            fiveHourLimit = null,
+            fiveHourResetText = "Rolling 5h window",
+            weeklyUsed = weeklyUsed,
+            weeklyLimit = null,
+            weeklyResetText = "Rolling 7d window",
+            balanceText = balanceText,
+            statusNote = statusNote ?: "Local request count (provider quota API unavailable)",
+            updatedAtMillis = now,
+        )
+    }
+
+    fun recordAgentRequestUsage(agent: AgentKind) {
+        preferences.recordAgentUsageEvent(agent)
+        val updated = buildLocalUsageSnapshot(
+            agent = agent,
+            balanceText = _state.value.modelUsageByAgent[agent]?.balanceText,
+            statusNote = _state.value.modelUsageByAgent[agent]?.statusNote,
+        )
+        _state.update { current ->
+            current.copy(modelUsageByAgent = current.modelUsageByAgent + (agent to updated))
+        }
+    }
+
+    fun refreshModelUsage(agent: AgentKind = _state.value.agentKind) {
+        if (_state.value.modelUsageLoading) return
+        _state.update { it.copy(modelUsageLoading = true) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val currentProvider = _state.value.provider
+            val isDeepSeek = currentProvider.kind == ProviderKind.DEEPSEEK ||
+                currentProvider.baseUrl.contains("deepseek.com", ignoreCase = true)
+            var balanceText: String? = null
+            var statusNote: String? = null
+            if (isDeepSeek) {
+                val apiKey = runCatching { vault.get(currentProvider.kind.name).orEmpty().trim() }.getOrDefault("")
+                if (apiKey.isNotBlank()) {
+                    balanceText = fetchDeepSeekBalance(apiKey)
+                    if (balanceText != null) statusNote = "DeepSeek balance synced"
+                }
+            }
+            val snapshot = buildLocalUsageSnapshot(
+                agent = agent,
+                balanceText = balanceText,
+                statusNote = statusNote,
+            )
+            withContext(Dispatchers.Main) {
+                _state.update { current ->
+                    current.copy(
+                        modelUsageLoading = false,
+                        modelUsageByAgent = current.modelUsageByAgent + (agent to snapshot),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun fetchDeepSeekBalance(apiKey: String): String? = runCatching {
+        val url = java.net.URL("https://api.deepseek.com/user/balance")
+        val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 8_000
+            readTimeout = 8_000
+            setRequestProperty("Authorization", "Bearer $apiKey")
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            if (conn.responseCode !in 200..299) return@runCatching null
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val json = org.json.JSONObject(body)
+            val infos = json.optJSONArray("balance_infos") ?: return@runCatching null
+            val first = infos.optJSONObject(0) ?: return@runCatching null
+            val currency = first.optString("currency", "USD")
+            val total = first.optString("total_balance", "")
+            if (total.isBlank()) null else "$total $currency"
+        } finally {
+            conn.disconnect()
+        }
+    }.getOrNull()
 
     /** Called from the first-launch tool picker; persists the choice for setup and Settings. */
     fun toggleDevStack(stack: DevStack) {
@@ -4195,8 +4303,154 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             File(filesDir, "workspaces/${project.id}").deleteRecursively()
             terminalHistoryFile(project.id).delete()
             androidBuildRecordFile(project.id).delete()
+            File(filesDir, "project-logos/${project.id}.png").delete()
             preferences.deleteProjectChats(project.id)
         }
+    }
+
+    fun createProjectCategory(name: String) {
+        val clean = name.replace(Regex("\\s+"), " ").trim().take(30)
+        if (clean.isBlank()) return
+        if (_state.value.projectCategories.any { it.name.equals(clean, ignoreCase = true) }) return
+        val category = ProjectCategory(name = clean)
+        val updated = _state.value.projectCategories + category
+        _state.update { it.copy(projectCategories = updated) }
+        preferences.saveProjectCategories(updated)
+    }
+
+    fun renameProjectCategory(categoryId: String, newName: String) {
+        val clean = newName.replace(Regex("\\s+"), " ").trim().take(30)
+        if (clean.isBlank()) return
+        val updated = _state.value.projectCategories.map { category ->
+            if (category.id == categoryId) category.copy(name = clean) else category
+        }
+        _state.update { it.copy(projectCategories = updated) }
+        preferences.saveProjectCategories(updated)
+    }
+
+    fun deleteProjectCategory(categoryId: String) {
+        val updatedCategories = _state.value.projectCategories.filterNot { it.id == categoryId }
+        _state.update { current ->
+            val updatedProjects = current.projects.map { project ->
+                if (categoryId in project.categoryIds) {
+                    project.copy(categoryIds = project.categoryIds.filterNot { it == categoryId })
+                } else project
+            }
+            val active = current.activeProject?.let { project ->
+                if (categoryId in project.categoryIds) {
+                    project.copy(categoryIds = project.categoryIds.filterNot { it == categoryId })
+                } else project
+            }
+            current.copy(
+                projectCategories = updatedCategories,
+                projects = updatedProjects,
+                activeProject = active,
+            )
+        }
+        preferences.saveProjectCategories(updatedCategories)
+        preferences.saveProjects(_state.value.projects)
+    }
+
+    fun toggleProjectCategory(projectId: String, categoryId: String) {
+        _state.update { current ->
+            val projects = current.projects.map { project ->
+                if (project.id == projectId) {
+                    val nextIds = if (categoryId in project.categoryIds) {
+                        project.categoryIds.filterNot { it == categoryId }
+                    } else {
+                        project.categoryIds + categoryId
+                    }
+                    project.copy(categoryIds = nextIds)
+                } else project
+            }
+            val active = current.activeProject?.let { project ->
+                if (project.id == projectId) {
+                    val nextIds = if (categoryId in project.categoryIds) {
+                        project.categoryIds.filterNot { it == categoryId }
+                    } else {
+                        project.categoryIds + categoryId
+                    }
+                    project.copy(categoryIds = nextIds)
+                } else project
+            }
+            current.copy(projects = projects, activeProject = active)
+        }
+        preferences.saveProjects(_state.value.projects)
+    }
+
+    fun setProjectCardColor(projectId: String, hexColor: String?) {
+        val normalized = hexColor?.trim()?.takeIf(String::isNotBlank)?.let { raw ->
+            val withHash = if (raw.startsWith("#")) raw else "#$raw"
+            if (Regex("^#[0-9a-fA-F]{6}$").matches(withHash)) withHash.uppercase(java.util.Locale.US) else return
+        }
+        _state.update { current ->
+            val projects = current.projects.map { project ->
+                if (project.id == projectId) project.copy(customColorHex = normalized) else project
+            }
+            val active = current.activeProject?.let { project ->
+                if (project.id == projectId) project.copy(customColorHex = normalized) else project
+            }
+            current.copy(projects = projects, activeProject = active)
+        }
+        preferences.saveProjects(_state.value.projects)
+    }
+
+    fun setProjectLogo(projectId: String, sourceUri: Uri) {
+        val app = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            val savedPath = runCatching {
+                val logosDir = File(app.filesDir, "project-logos").apply { mkdirs() }
+                val targetFile = File(logosDir, "$projectId.png")
+                val bitmap = app.contentResolver.openInputStream(sourceUri)?.use { input ->
+                    android.graphics.BitmapFactory.decodeStream(input)
+                } ?: return@runCatching null
+                val maxDim = 256
+                val scale = minOf(maxDim.toFloat() / bitmap.width.coerceAtLeast(1), maxDim.toFloat() / bitmap.height.coerceAtLeast(1), 1f)
+                val scaled = if (scale < 1f) {
+                    android.graphics.Bitmap.createScaledBitmap(
+                        bitmap,
+                        (bitmap.width * scale).toInt().coerceAtLeast(1),
+                        (bitmap.height * scale).toInt().coerceAtLeast(1),
+                        true,
+                    )
+                } else bitmap
+                targetFile.outputStream().use { out ->
+                    scaled.compress(android.graphics.Bitmap.CompressFormat.PNG, 92, out)
+                }
+                if (scaled !== bitmap) scaled.recycle()
+                bitmap.recycle()
+                targetFile.absolutePath
+            }.getOrNull() ?: return@launch
+            withContext(Dispatchers.Main) {
+                _state.update { current ->
+                    val projects = current.projects.map { project ->
+                        if (project.id == projectId) project.copy(customLogoPath = savedPath) else project
+                    }
+                    val active = current.activeProject?.let { project ->
+                        if (project.id == projectId) project.copy(customLogoPath = savedPath) else project
+                    }
+                    current.copy(projects = projects, activeProject = active)
+                }
+                preferences.saveProjects(_state.value.projects)
+            }
+        }
+    }
+
+    fun clearProjectLogo(projectId: String) {
+        val app = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            File(app.filesDir, "project-logos/$projectId.png").delete()
+        }
+        _state.update { current ->
+            val projects = current.projects.map { project ->
+                if (project.id == projectId) project.copy(customLogoPath = null) else project
+            }
+            val active = current.activeProject?.let { project ->
+                if (project.id == projectId) project.copy(customLogoPath = null) else project
+            }
+            current.copy(projects = projects, activeProject = active)
+        }
+        preferences.saveProjects(_state.value.projects)
     }
 
     private fun detectNestedProjectRoot(project: Project): String? {
@@ -4562,9 +4816,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun cancelFileEdit() {
         val opened = _state.value.openedFile ?: return
-        AppLogger.info("editor", "edit_cancelled path_key=${AppLogger.pathKey(opened.path)} dirty=${opened.dirty}")
-        updateOpenedFile(opened.copy(editing = false, draft = opened.content.orEmpty(), dirty = false, conflict = false))
+        AppLogger.info("editor", "edit_cancelled path_key=${AppLogger.pathKey(opened.path)} dirty=${opened.dirty} scope=all_open")
+        _state.update { current ->
+            val updatedFiles = current.openedFiles.map { file ->
+                if (file.path == opened.path) {
+                    file.copy(editing = false, draft = file.content.orEmpty(), dirty = false, conflict = false)
+                } else if (file.editing) {
+                    file.copy(editing = false)
+                } else file
+            }
+            val active = updatedFiles.firstOrNull { it.path == opened.path }
+            current.copy(openedFile = active, openedFiles = updatedFiles)
+        }
         fileAutosaveJob?.cancel()
+        persistOpenFileSession()
     }
 
     fun reloadOpenedFile() {
@@ -5356,6 +5621,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         touchProject(project.id)
+        recordAgentRequestUsage(_state.value.agentKind)
         persistMessages()
         val history = state.value.messages // includes all messages up to now
         val runtimePrompt = if (attachments.isEmpty()) requestText else buildString {

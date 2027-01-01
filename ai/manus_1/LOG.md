@@ -107,3 +107,10 @@
 - Bug 1 proven by lines 1088–1090, 1104, 1113, 1121–1126: `selectOpenedFile()` and `openFile(existing)` called `updateOpenedFile()`, which only updates `openedFile` when paths already match — preventing tab switching. Fixed locally by adding `activateOpenedFile()` in `MainViewModel.kt`.
 - Bug 2 proven by lines 1108–1115: opening a new file with `carry_edit=true` kept `editorValue` at `""` because the sync `LaunchedEffect` in `PocketDevApp.kt` checked `!file.editing && !file.dirty` instead of `!file.loading && !file.dirty`. Fixed locally.
 - User authorized push and APK build; committing on top of `cf57bd2`, landing on `main`, and starting `onlineDebug` workflow.
+- Pushed directly to `main` as `2db8483`; `onlineDebug` run `53109926823` started.
+
+## 2027-01-01 multi-feature upgrade
+- Implemented approved `implementation_plan.md` across `Models.kt`, `AppPreferences.kt`, `MainViewModel.kt`, `PocketDevApp.kt`, and `values/strings_workspace.xml`.
+- Completed all 9 features: Projects search, Telegram-style categories, custom project logo picker, HSV color/gradient picker dialog (matching reference screenshot 2), project card long-press bottom sheet, Chat model selector Usage & limits card (honest local 5h/7d counts + DeepSeek balance), cold-start-only model sync (`startupModelSyncDone`), Super Editor global Cancel across all open files, and instant bottom navigation drag.
+- Static verification passed: `git diff --check`, `strings_workspace.xml` valid (180 strings, 0 duplicates), `0` references to `detectDragGesturesAfterLongPress`. Local APK compilation skipped (no NDK/CMake/`local.properties`).
+- User uploaded usage reference screenshot (`photo-20270101-140045-20149l.jpg`) and asked to push & start APK build first to test the current UI before deciding on any restyling.

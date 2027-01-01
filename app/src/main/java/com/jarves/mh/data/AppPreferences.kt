@@ -5,6 +5,7 @@ import com.jarves.mh.model.AgentKind
 import com.jarves.mh.model.ChatMessage
 import com.jarves.mh.model.ChatAttachment
 import com.jarves.mh.model.Project
+import com.jarves.mh.model.ProjectCategory
 import com.jarves.mh.model.ProjectKind
 import com.jarves.mh.model.ProjectType
 import com.jarves.mh.model.AndroidTemplate
@@ -341,6 +342,11 @@ class AppPreferences(private val context: Context) {
                 put("kind", p.kind.name)
                 put("type", p.type.name)
                 p.androidTemplate?.let { put("androidTemplate", it.name) }
+                if (p.categoryIds.isNotEmpty()) {
+                    put("categoryIds", JSONArray().apply { p.categoryIds.forEach(::put) })
+                }
+                p.customColorHex?.takeIf(String::isNotBlank)?.let { put("customColorHex", it) }
+                p.customLogoPath?.takeIf(String::isNotBlank)?.let { put("customLogoPath", it) }
             })
         }
         preferences.edit().putString("projects_json", arr.toString()).apply()
@@ -376,6 +382,9 @@ class AppPreferences(private val context: Context) {
                     }
                     needsSave = true
                 }
+                val categoryIds = obj.optJSONArray("categoryIds")?.let { cats ->
+                    (0 until cats.length()).mapNotNull { idx -> cats.optString(idx).takeIf(String::isNotBlank) }.distinct()
+                }.orEmpty()
                 Project(
                     id = id,
                     name = name,
@@ -397,6 +406,9 @@ class AppPreferences(private val context: Context) {
                     androidTemplate = obj.optString("androidTemplate").takeIf(String::isNotBlank)?.let {
                         runCatching { AndroidTemplate.valueOf(it) }.getOrNull()
                     },
+                    categoryIds = categoryIds,
+                    customColorHex = obj.optString("customColorHex").takeIf(String::isNotBlank),
+                    customLogoPath = obj.optString("customLogoPath").takeIf(String::isNotBlank),
                 )
             }
         }.getOrDefault(emptyList())
@@ -405,6 +417,50 @@ class AppPreferences(private val context: Context) {
             saveProjects(list)
         }
         return list
+    }
+
+    fun saveProjectCategories(categories: List<ProjectCategory>) {
+        val arr = JSONArray()
+        categories.forEach { category ->
+            arr.put(JSONObject().apply {
+                put("id", category.id)
+                put("name", category.name)
+            })
+        }
+        preferences.edit().putString("project_categories_json", arr.toString()).apply()
+    }
+
+    fun loadProjectCategories(): List<ProjectCategory> {
+        val raw = preferences.getString("project_categories_json", null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { i ->
+                val obj = arr.getJSONObject(i)
+                val id = obj.optString("id").takeIf(String::isNotBlank) ?: return@mapNotNull null
+                val name = obj.optString("name").trim().takeIf(String::isNotBlank) ?: return@mapNotNull null
+                ProjectCategory(id = id, name = name)
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun recordAgentUsageEvent(agent: AgentKind, timestampMillis: Long = System.currentTimeMillis()) {
+        val weekCutoff = timestampMillis - 7L * 24L * 60L * 60L * 1000L
+        val kept = (loadAgentUsageTimestamps(agent) + timestampMillis)
+            .filter { it >= weekCutoff }
+            .takeLast(500)
+        val arr = JSONArray().apply { kept.forEach(::put) }
+        preferences.edit().putString("usage_events_${agent.stableId}", arr.toString()).apply()
+    }
+
+    fun loadAgentUsageTimestamps(agent: AgentKind, nowMillis: Long = System.currentTimeMillis()): List<Long> {
+        val raw = preferences.getString("usage_events_${agent.stableId}", null) ?: return emptyList()
+        val weekCutoff = nowMillis - 7L * 24L * 60L * 60L * 1000L
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { i ->
+                arr.optLong(i, -1L).takeIf { it >= weekCutoff }
+            }
+        }.getOrDefault(emptyList())
     }
 
     private val chatsDir = File(context.filesDir, "chats").also { it.mkdirs() }

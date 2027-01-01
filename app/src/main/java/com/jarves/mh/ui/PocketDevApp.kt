@@ -54,7 +54,8 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.animation.core.tween
@@ -257,7 +258,9 @@ import com.jarves.mh.model.DEEPSEEK_HARNESS_PROVIDERS
 import com.jarves.mh.model.DSH_PROTOCOL_PROVIDERS
 import com.jarves.mh.model.DiffLine
 import com.jarves.mh.model.DiffLineType
+import com.jarves.mh.model.ModelUsageSnapshot
 import com.jarves.mh.model.Project
+import com.jarves.mh.model.ProjectCategory
 import com.jarves.mh.model.ProjectKind
 import com.jarves.mh.model.ProjectType
 import com.jarves.mh.model.AndroidTemplate
@@ -401,14 +404,14 @@ private fun PocketAnimatedNavigationBar(
                             indication = null,
                         ) { onSelect(index) }
                         .pointerInput(items.size, selectedIndex) {
-                            detectDragGesturesAfterLongPress(
+                            detectHorizontalDragGestures(
                                 onDragStart = {
-                                    hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     dragCenterPx = itemWidthPx * (index + 0.5f)
                                 },
-                                onDrag = { change, dragAmount ->
+                                onHorizontalDrag = { change, dragAmount ->
                                     change.consume()
-                                    dragCenterPx = (dragCenterPx + dragAmount.x).coerceIn(
+                                    dragCenterPx = (dragCenterPx + dragAmount).coerceIn(
                                         with(density) { indicatorWidth.toPx() } / 2f,
                                         viewportWidthPx - with(density) { indicatorWidth.toPx() } / 2f,
                                     )
@@ -555,6 +558,7 @@ fun PocketDevApp(viewModel: MainViewModel = viewModel()) {
             onSetAntigravityModel = viewModel::setAntigravityModel,
             onSetAntigravityEffort = viewModel::setAntigravityEffort,
             onRefreshAntigravityModels = viewModel::refreshAntigravityModels,
+            onRefreshModelUsage = { viewModel.refreshModelUsage(state.agentKind) },
             onStop = viewModel::stopTask,
             onSteerFollowUp = viewModel::steerQueuedFollowUp,
             onRemoveFollowUp = viewModel::removeQueuedFollowUp,
@@ -2697,6 +2701,13 @@ private fun RootScreenHost(
                     onCloneGitHub = viewModel::cloneGitHubRepository,
                     onRenameProject = viewModel::renameProject,
                     onDeleteProject = viewModel::deleteProject,
+                    onCreateCategory = viewModel::createProjectCategory,
+                    onRenameCategory = viewModel::renameProjectCategory,
+                    onDeleteCategory = viewModel::deleteProjectCategory,
+                    onToggleProjectCategory = viewModel::toggleProjectCategory,
+                    onSetProjectCardColor = viewModel::setProjectCardColor,
+                    onSetProjectLogo = viewModel::setProjectLogo,
+                    onClearProjectLogo = viewModel::clearProjectLogo,
                     onStopCodeServer = viewModel::stopBackgroundCodeServer,
                     onSettings = { screen = RootScreen.SETTINGS },
                     onPing = viewModel::pingApi,
@@ -3716,7 +3727,7 @@ private fun ClaudeSubscriptionCredentialsStep(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun ProjectsScreen(
     state: AppUiState,
@@ -3734,6 +3745,13 @@ private fun ProjectsScreen(
     onCloneGitHub: (GitHubRepository) -> Unit,
     onRenameProject: (String, String) -> Unit,
     onDeleteProject: (String) -> Unit,
+    onCreateCategory: (String) -> Unit = {},
+    onRenameCategory: (String, String) -> Unit = { _, _ -> },
+    onDeleteCategory: (String) -> Unit = {},
+    onToggleProjectCategory: (String, String) -> Unit = { _, _ -> },
+    onSetProjectCardColor: (String, String?) -> Unit = { _, _ -> },
+    onSetProjectLogo: (String, Uri) -> Unit = { _, _ -> },
+    onClearProjectLogo: (String) -> Unit = {},
     onSettings: () -> Unit,
     onPing: () -> Unit,
     onToggleTheme: () -> Unit,
@@ -3750,13 +3768,51 @@ private fun ProjectsScreen(
     var repositorySearch by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
     var androidTemplate by rememberSaveable { mutableStateOf<AndroidTemplate?>(null) }
-    val projects = state.projects
+    var showProjectSearch by rememberSaveable { mutableStateOf(false) }
+    var projectSearchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showCreateCategoryDialog by rememberSaveable { mutableStateOf(false) }
+    var newCategoryName by rememberSaveable { mutableStateOf("") }
+    var manageCategory by remember { mutableStateOf<ProjectCategory?>(null) }
+    var renameCategoryText by rememberSaveable { mutableStateOf("") }
+    var sheetProject by remember { mutableStateOf<Project?>(null) }
+    var logoTargetProjectId by rememberSaveable { mutableStateOf<String?>(null) }
+    var colorTargetProject by remember { mutableStateOf<Project?>(null) }
+    var categoryAssignProject by remember { mutableStateOf<Project?>(null) }
+    var renameTargetProject by remember { mutableStateOf<Project?>(null) }
+    var renameTargetText by rememberSaveable { mutableStateOf("") }
+    var deleteTargetProject by remember { mutableStateOf<Project?>(null) }
+    val categories = state.projectCategories
+    val projects = remember(state.projects, projectSearchQuery, selectedCategoryId) {
+        val query = projectSearchQuery.trim()
+        state.projects.filter { project ->
+            val matchesCategory = selectedCategoryId == null || selectedCategoryId in project.categoryIds
+            val matchesQuery = query.isBlank() ||
+                project.name.contains(query, ignoreCase = true) ||
+                project.description.contains(query, ignoreCase = true) ||
+                project.slug.contains(query, ignoreCase = true) ||
+                project.language.contains(query, ignoreCase = true)
+            matchesCategory && matchesQuery
+        }
+    }
     val context = LocalContext.current
+    val logoPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val projectId = logoTargetProjectId
+        logoTargetProjectId = null
+        if (uri != null && projectId != null) {
+            onSetProjectLogo(projectId, uri)
+        }
+    }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         onInstallUpdate()
     }
     val importZipLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) onImportZip(uri)
+    }
+    LaunchedEffect(categories, selectedCategoryId) {
+        if (selectedCategoryId != null && categories.none { it.id == selectedCategoryId }) {
+            selectedCategoryId = null
+        }
     }
     LaunchedEffect(state.appUpdate?.versionCode, state.appUpdateDeferred) {
         if (state.appUpdate != null && !state.appUpdateDeferred) showUpdateDialog = true
@@ -3939,7 +3995,100 @@ private fun ProjectsScreen(
                     }
                 }
             }
-            item { Text(stringResource(R.string.projects_your_projects), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
+            item {
+                val hapticFeedback = LocalHapticFeedback.current
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(R.string.projects_your_projects),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(
+                            onClick = {
+                                if (showProjectSearch) {
+                                    projectSearchQuery = ""
+                                }
+                                showProjectSearch = !showProjectSearch
+                            },
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Icon(
+                                if (showProjectSearch) Icons.Default.Close else Icons.Default.Search,
+                                contentDescription = stringResource(R.string.projects_search),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                    AnimatedVisibility(visible = showProjectSearch) {
+                        OutlinedTextField(
+                            value = projectSearchQuery,
+                            onValueChange = { projectSearchQuery = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            placeholder = { Text(stringResource(R.string.projects_search_placeholder)) },
+                            leadingIcon = { Icon(Icons.Default.Search, null, Modifier.size(18.dp)) },
+                            trailingIcon = {
+                                if (projectSearchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { projectSearchQuery = "" }) {
+                                        Icon(Icons.Default.Close, stringResource(R.string.action_close), Modifier.size(18.dp))
+                                    }
+                                }
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        FilterChip(
+                            selected = selectedCategoryId == null,
+                            onClick = { selectedCategoryId = null },
+                            label = { Text(stringResource(R.string.projects_category_all)) },
+                        )
+                        categories.forEach { category ->
+                            val isSelected = selectedCategoryId == category.id
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                ),
+                                modifier = Modifier.clip(RoundedCornerShape(8.dp)).combinedClickable(
+                                    onClick = { selectedCategoryId = category.id },
+                                    onLongClick = {
+                                        hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        renameCategoryText = category.name
+                                        manageCategory = category
+                                    },
+                                ),
+                            ) {
+                                Text(
+                                    category.name,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                    fontSize = 13.sp,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        AssistChip(
+                            onClick = {
+                                newCategoryName = ""
+                                showCreateCategoryDialog = true
+                            },
+                            label = { Text("+") },
+                        )
+                    }
+                }
+            }
             if (projects.isEmpty()) {
                 item {
                     Card(
@@ -3972,18 +4121,23 @@ private fun ProjectsScreen(
                             }
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                stringResource(R.string.projects_empty_title),
+                                stringResource(
+                                    if (state.projects.isNotEmpty()) R.string.projects_no_matching
+                                    else R.string.projects_empty_title,
+                                ),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center,
                             )
-                            Text(
-                                stringResource(R.string.projects_empty_desc),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                lineHeight = 20.sp,
-                            )
+                            if (state.projects.isEmpty()) {
+                                Text(
+                                    stringResource(R.string.projects_empty_desc),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                    lineHeight = 20.sp,
+                                )
+                            }
                         }
                     }
                 }
@@ -3996,13 +4150,260 @@ private fun ProjectsScreen(
                         buildRunning = state.androidBuildRunning && state.activeProject?.id == project.id,
                         codeServerRunning = state.runningCodeServers.any { it.projectId == project.id },
                         onOpen = { onOpen(project) },
+                        onLongPress = { sheetProject = project },
                         onRename = { onRenameProject(project.id, it) },
                         onDelete = { onDeleteProject(project.id) },
+                        onChangeLogo = {
+                            logoTargetProjectId = project.id
+                            logoPickerLauncher.launch("image/*")
+                        },
+                        onRemoveLogo = { onClearProjectLogo(project.id) },
+                        onOpenCategories = { categoryAssignProject = project },
+                        onOpenColorPicker = { colorTargetProject = project },
                         onStopCodeServer = { onStopCodeServer(project.id) },
                     )
                 }
             }
         }
+    }
+    sheetProject?.let { target ->
+        val latest = state.projects.firstOrNull { it.id == target.id } ?: target
+        ModalBottomSheet(
+            onDismissRequest = { sheetProject = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+                Text(
+                    latest.name,
+                    Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.ws_rename_project)) },
+                    leadingIcon = { Icon(Icons.Default.Edit, null) },
+                    onClick = {
+                        sheetProject = null
+                        renameTargetText = latest.name
+                        renameTargetProject = latest
+                    },
+                )
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            stringResource(
+                                if (latest.customLogoPath != null) R.string.projects_change_logo
+                                else R.string.projects_add_logo,
+                            ),
+                        )
+                    },
+                    leadingIcon = { Icon(Icons.Default.Image, null) },
+                    onClick = {
+                        sheetProject = null
+                        logoTargetProjectId = latest.id
+                        logoPickerLauncher.launch("image/*")
+                    },
+                )
+                if (latest.customLogoPath != null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.projects_remove_logo)) },
+                        leadingIcon = { Icon(Icons.Default.Close, null) },
+                        onClick = {
+                            sheetProject = null
+                            onClearProjectLogo(latest.id)
+                        },
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.projects_add_to_category)) },
+                    leadingIcon = { Icon(Icons.Default.Folder, null) },
+                    onClick = {
+                        sheetProject = null
+                        categoryAssignProject = latest
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.projects_card_color)) },
+                    leadingIcon = { Icon(Icons.Default.Palette, null) },
+                    onClick = {
+                        sheetProject = null
+                        colorTargetProject = latest
+                    },
+                )
+                if (state.runningCodeServers.any { it.projectId == latest.id }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.project_stop_code_server)) },
+                        leadingIcon = { Icon(Icons.Default.Stop, null, tint = MaterialTheme.colorScheme.error) },
+                        onClick = {
+                            sheetProject = null
+                            onStopCodeServer(latest.id)
+                        },
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.ws_delete_project), color = MaterialTheme.colorScheme.error) },
+                    leadingIcon = { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                    onClick = {
+                        sheetProject = null
+                        deleteTargetProject = latest
+                    },
+                )
+            }
+        }
+    }
+    renameTargetProject?.let { target ->
+        AlertDialog(
+            onDismissRequest = { renameTargetProject = null },
+            title = { Text(stringResource(R.string.ws_rename_project)) },
+            text = {
+                OutlinedTextField(
+                    renameTargetText,
+                    { renameTargetText = it },
+                    label = { Text(stringResource(R.string.ws_project_name)) },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { onRenameProject(target.id, renameTargetText); renameTargetProject = null },
+                    enabled = renameTargetText.isNotBlank(),
+                ) { Text(stringResource(R.string.action_save)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameTargetProject = null }) { Text(stringResource(R.string.action_cancel)) }
+            },
+        )
+    }
+    deleteTargetProject?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleteTargetProject = null },
+            title = { Text(stringResource(R.string.ws_delete_project_title)) },
+            text = { Text(stringResource(R.string.ws_delete_project_desc)) },
+            confirmButton = {
+                TextButton(onClick = { onDeleteProject(target.id); deleteTargetProject = null }) {
+                    Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTargetProject = null }) { Text(stringResource(R.string.action_cancel)) }
+            },
+        )
+    }
+    if (showCreateCategoryDialog) {
+        AlertDialog(
+            onDismissRequest = { showCreateCategoryDialog = false },
+            title = { Text(stringResource(R.string.projects_category_create)) },
+            text = {
+                OutlinedTextField(
+                    newCategoryName,
+                    { newCategoryName = it },
+                    label = { Text(stringResource(R.string.projects_category_name)) },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onCreateCategory(newCategoryName)
+                        newCategoryName = ""
+                        showCreateCategoryDialog = false
+                    },
+                    enabled = newCategoryName.isNotBlank(),
+                ) { Text(stringResource(R.string.action_save)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreateCategoryDialog = false }) { Text(stringResource(R.string.action_cancel)) }
+            },
+        )
+    }
+    manageCategory?.let { category ->
+        AlertDialog(
+            onDismissRequest = { manageCategory = null },
+            title = { Text(stringResource(R.string.projects_category_rename)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        renameCategoryText,
+                        { renameCategoryText = it },
+                        label = { Text(stringResource(R.string.projects_category_name)) },
+                        singleLine = true,
+                    )
+                    TextButton(
+                        onClick = {
+                            onDeleteCategory(category.id)
+                            manageCategory = null
+                        },
+                    ) { Text(stringResource(R.string.projects_category_delete), color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onRenameCategory(category.id, renameCategoryText)
+                        manageCategory = null
+                    },
+                    enabled = renameCategoryText.isNotBlank(),
+                ) { Text(stringResource(R.string.action_save)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { manageCategory = null }) { Text(stringResource(R.string.action_cancel)) }
+            },
+        )
+    }
+    categoryAssignProject?.let { target ->
+        val latest = state.projects.firstOrNull { it.id == target.id } ?: target
+        AlertDialog(
+            onDismissRequest = { categoryAssignProject = null },
+            title = { Text(stringResource(R.string.projects_add_to_category)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    categories.forEach { category ->
+                        val checked = category.id in latest.categoryIds
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                onToggleProjectCategory(latest.id, category.id)
+                            }.padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = { onToggleProjectCategory(latest.id, category.id) },
+                            )
+                            Text(category.name, modifier = Modifier.weight(1f))
+                        }
+                    }
+                    TextButton(
+                        onClick = {
+                            newCategoryName = ""
+                            showCreateCategoryDialog = true
+                        },
+                    ) {
+                        Icon(Icons.Default.Add, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.projects_category_create))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { categoryAssignProject = null }) { Text(stringResource(R.string.action_close)) }
+            },
+        )
+    }
+    colorTargetProject?.let { target ->
+        ProjectColorPickerDialog(
+            initialHex = target.customColorHex ?: "#4C9F9F",
+            onDismiss = { colorTargetProject = null },
+            onReset = {
+                onSetProjectCardColor(target.id, null)
+                colorTargetProject = null
+            },
+            onApply = { hex ->
+                onSetProjectCardColor(target.id, hex)
+                colorTargetProject = null
+            },
+        )
     }
     if (showCreate) AlertDialog(
         onDismissRequest = { showCreate = false },
@@ -4353,6 +4754,7 @@ private fun ApiStatusChip(state: AppUiState, onSettings: () -> Unit, onPing: () 
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ProjectCard(
     project: Project,
@@ -4361,24 +4763,90 @@ private fun ProjectCard(
     buildRunning: Boolean,
     codeServerRunning: Boolean,
     onOpen: () -> Unit,
+    onLongPress: () -> Unit = {},
     onRename: (String) -> Unit,
     onDelete: () -> Unit,
+    onChangeLogo: () -> Unit = {},
+    onRemoveLogo: () -> Unit = {},
+    onOpenCategories: () -> Unit = {},
+    onOpenColorPicker: () -> Unit = {},
     onStopCodeServer: () -> Unit,
 ) {
+    val hapticFeedback = LocalHapticFeedback.current
     var menuOpen by rememberSaveable(project.id) { mutableStateOf(false) }
     var showRename by rememberSaveable(project.id) { mutableStateOf(false) }
     var showDelete by rememberSaveable(project.id) { mutableStateOf(false) }
     var showStopCodeServer by rememberSaveable(project.id) { mutableStateOf(false) }
     var renameText by rememberSaveable(project.id) { mutableStateOf(project.name) }
-    Card(Modifier.fillMaxWidth().clickable(onClick = onOpen), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                Icon(
-                    if (project.type == ProjectType.ANDROID) Icons.Default.Android else Icons.Default.Folder,
-                    null,
-                    Modifier.padding(13.dp),
-                    tint = if (project.type == ProjectType.ANDROID) PocketGreen else PocketOrange,
+    val customColor = remember(project.customColorHex) {
+        project.customColorHex?.let { hex ->
+            runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrNull()
+        }
+    }
+    val logoBitmap = remember(project.customLogoPath) {
+        project.customLogoPath?.let { path ->
+            runCatching {
+                val file = java.io.File(path)
+                if (file.isFile) android.graphics.BitmapFactory.decodeFile(path)?.asImageBitmap() else null
+            }.getOrNull()
+        }
+    }
+    val baseCardColor = MaterialTheme.colorScheme.surface
+    val cardBorder = customColor?.let { BorderStroke(1.dp, it.copy(alpha = 0.6f)) }
+    val cardModifier = Modifier
+        .fillMaxWidth()
+        .clip(RoundedCornerShape(12.dp))
+        .combinedClickable(
+            onClick = onOpen,
+            onLongClick = {
+                hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                onLongPress()
+            },
+        )
+    Card(
+        modifier = cardModifier,
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = if (customColor != null) Color.Transparent else baseCardColor),
+        border = cardBorder,
+    ) {
+        Row(
+            Modifier
+                .then(
+                    if (customColor != null) {
+                        Modifier.background(
+                            androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                colors = listOf(
+                                    customColor.copy(alpha = 0.42f),
+                                    baseCardColor.copy(alpha = 0.96f),
+                                ),
+                            ),
+                        )
+                    } else Modifier,
                 )
+                .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = customColor?.copy(alpha = 0.25f) ?: MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.size(50.dp),
+            ) {
+                if (logoBitmap != null) {
+                    Image(
+                        bitmap = logoBitmap,
+                        contentDescription = project.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)),
+                    )
+                } else {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            if (project.type == ProjectType.ANDROID) Icons.Default.Android else Icons.Default.Folder,
+                            null,
+                            tint = if (project.type == ProjectType.ANDROID) PocketGreen else PocketOrange,
+                        )
+                    }
+                }
             }
             Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f)) {
@@ -4438,6 +4906,35 @@ private fun ProjectCard(
                         onClick = { menuOpen = false; renameText = project.name; showRename = true },
                     )
                     DropdownMenuItem(
+                        text = {
+                            Text(
+                                stringResource(
+                                    if (project.customLogoPath != null) R.string.projects_change_logo
+                                    else R.string.projects_add_logo,
+                                ),
+                            )
+                        },
+                        leadingIcon = { Icon(Icons.Default.Image, null) },
+                        onClick = { menuOpen = false; onChangeLogo() },
+                    )
+                    if (project.customLogoPath != null) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.projects_remove_logo)) },
+                            leadingIcon = { Icon(Icons.Default.Close, null) },
+                            onClick = { menuOpen = false; onRemoveLogo() },
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.projects_add_to_category)) },
+                        leadingIcon = { Icon(Icons.Default.Folder, null) },
+                        onClick = { menuOpen = false; onOpenCategories() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.projects_card_color)) },
+                        leadingIcon = { Icon(Icons.Default.Palette, null) },
+                        onClick = { menuOpen = false; onOpenColorPicker() },
+                    )
+                    DropdownMenuItem(
                         text = { Text(stringResource(R.string.ws_delete_project)) },
                         leadingIcon = { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error) },
                         onClick = { menuOpen = false; showDelete = true },
@@ -4477,6 +4974,152 @@ private fun ProjectCard(
             dismissButton = { TextButton(onClick = { showStopCodeServer = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
+}
+
+@Composable
+private fun ProjectColorPickerDialog(
+    initialHex: String,
+    onDismiss: () -> Unit,
+    onReset: () -> Unit,
+    onApply: (String) -> Unit,
+) {
+    val initialHsv = remember(initialHex) {
+        FloatArray(3).also { hsv ->
+            val parsed = runCatching { android.graphics.Color.parseColor(initialHex) }
+                .getOrDefault(android.graphics.Color.parseColor("#4C9F9F"))
+            android.graphics.Color.colorToHSV(parsed, hsv)
+        }
+    }
+    var hue by remember(initialHex) { mutableFloatStateOf(initialHsv[0]) }
+    var sat by remember(initialHex) { mutableFloatStateOf(initialHsv[1]) }
+    var value by remember(initialHex) { mutableFloatStateOf(initialHsv[2]) }
+    val currentColorInt = android.graphics.Color.HSVToColor(floatArrayOf(hue, sat, value))
+    val currentHex = String.format(java.util.Locale.US, "#%06X", 0xFFFFFF and currentColorInt)
+    var hexInput by remember(initialHex) { mutableStateOf(currentHex) }
+
+    LaunchedEffect(currentHex) {
+        if (hexInput.uppercase(java.util.Locale.US) != currentHex) {
+            hexInput = currentHex
+        }
+    }
+
+    val currentColor = Color(currentColorInt)
+    val fullValueColor = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, sat, 1f)))
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = hexInput,
+                    onValueChange = { raw ->
+                        hexInput = raw.take(7)
+                        val normalized = if (raw.startsWith("#")) raw else "#$raw"
+                        if (Regex("^#[0-9a-fA-F]{6}$").matches(normalized)) {
+                            val hsv = FloatArray(3)
+                            android.graphics.Color.colorToHSV(android.graphics.Color.parseColor(normalized), hsv)
+                            hue = hsv[0]
+                            sat = hsv[1]
+                            value = hsv[2]
+                        }
+                    },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.projects_color_hex)) },
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(currentColor)
+                        .border(2.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(180.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .pointerInput(Unit) {
+                            detectTapGestures { offset ->
+                                hue = (offset.x / size.width.toFloat()).coerceIn(0f, 1f) * 360f
+                                sat = (1f - (offset.y / size.height.toFloat())).coerceIn(0f, 1f)
+                            }
+                        }
+                        .pointerInput(Unit) {
+                            detectDragGestures { change, _ ->
+                                change.consume()
+                                hue = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f) * 360f
+                                sat = (1f - (change.position.y / size.height.toFloat())).coerceIn(0f, 1f)
+                            }
+                        },
+                ) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        drawRect(
+                            brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red,
+                                ),
+                            ),
+                        )
+                        drawRect(
+                            brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                                colors = listOf(Color.Transparent, Color.White),
+                            ),
+                        )
+                        val cx = (hue / 360f) * size.width
+                        val cy = (1f - sat) * size.height
+                        drawCircle(Color.White, radius = 12.dp.toPx(), center = androidx.compose.ui.geometry.Offset(cx, cy))
+                        drawCircle(currentColor, radius = 9.dp.toPx(), center = androidx.compose.ui.geometry.Offset(cx, cy))
+                    }
+                }
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(18.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(
+                            androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                colors = listOf(fullValueColor, Color.Black),
+                            ),
+                        )
+                        .pointerInput(Unit) {
+                            detectTapGestures { offset ->
+                                value = (1f - (offset.x / size.width.toFloat())).coerceIn(0f, 1f)
+                            }
+                        }
+                        .pointerInput(Unit) {
+                            detectDragGestures { change, _ ->
+                                change.consume()
+                                value = (1f - (change.position.x / size.width.toFloat())).coerceIn(0f, 1f)
+                            }
+                        },
+                ) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val thumbX = ((1f - value) * size.width).coerceIn(9.dp.toPx(), size.width - 9.dp.toPx())
+                        drawCircle(Color.White, radius = 8.dp.toPx(), center = androidx.compose.ui.geometry.Offset(thumbX, size.height / 2f))
+                        drawCircle(currentColor, radius = 5.dp.toPx(), center = androidx.compose.ui.geometry.Offset(thumbX, size.height / 2f))
+                    }
+                }
+                TextButton(onClick = onReset, modifier = Modifier.align(Alignment.Start)) {
+                    Text(stringResource(R.string.projects_color_reset))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onApply(currentHex) }) {
+                Text(stringResource(R.string.projects_color_apply))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -4649,6 +5292,7 @@ private fun WorkspaceScreen(
     onSetAntigravityModel: (String) -> Unit = {},
     onSetAntigravityEffort: (String) -> Unit = {},
     onRefreshAntigravityModels: () -> Unit = {},
+    onRefreshModelUsage: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val savedFloatingMenuLayout = remember(context) {
@@ -5031,6 +5675,9 @@ private fun WorkspaceScreen(
                     onSetAntigravityModel = onSetAntigravityModel,
                     onSetAntigravityEffort = onSetAntigravityEffort,
                     onRefreshAntigravityModels = onRefreshAntigravityModels,
+                    modelUsage = state.modelUsageByAgent[state.agentKind],
+                    modelUsageLoading = state.modelUsageLoading,
+                    onRefreshModelUsage = onRefreshModelUsage,
                     pendingAttachments = state.pendingAttachments,
                     onAttach = {
                         attachmentLauncher.launch(arrayOf("image/*", "text/*", "application/json", "application/xml"))
@@ -7715,6 +8362,9 @@ private fun ChatTab(
     onSetAntigravityModel: (String) -> Unit = {},
     onSetAntigravityEffort: (String) -> Unit = {},
     onRefreshAntigravityModels: () -> Unit = {},
+    modelUsage: ModelUsageSnapshot? = null,
+    modelUsageLoading: Boolean = false,
+    onRefreshModelUsage: () -> Unit = {},
     pendingAttachments: List<ChatAttachment>,
     onAttach: () -> Unit,
     onRemoveAttachment: (String) -> Unit,
@@ -8034,8 +8684,13 @@ private fun ChatTab(
             selectedAntigravityModel = selectedAntigravityModel,
             selectedEffort = selectedEffort,
             loading = modelsLoading,
+            modelUsage = modelUsage,
+            usageLoading = modelUsageLoading,
             onDismiss = { showModelSheet = false },
-            onRefresh = onRefreshAntigravityModels,
+            onRefresh = {
+                onRefreshAntigravityModels()
+                onRefreshModelUsage()
+            },
             onProviderModel = onSetProviderModel,
             onAntigravityModel = onSetAntigravityModel,
             onEffort = onSetAntigravityEffort,
@@ -8054,6 +8709,8 @@ private fun ChatModelBottomSheet(
     selectedAntigravityModel: String,
     selectedEffort: String,
     loading: Boolean,
+    modelUsage: ModelUsageSnapshot? = null,
+    usageLoading: Boolean = false,
     onDismiss: () -> Unit,
     onRefresh: () -> Unit,
     onProviderModel: (String) -> Unit,
@@ -8077,10 +8734,45 @@ private fun ChatModelBottomSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                IconButton(onClick = onRefresh, enabled = !loading) {
-                    if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                IconButton(onClick = onRefresh, enabled = !loading && !usageLoading) {
+                    if (loading || usageLoading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                     else Icon(Icons.Default.Refresh, stringResource(R.string.chat_refresh_models))
                 }
+            }
+            if (modelUsage != null) {
+                Spacer(Modifier.height(8.dp))
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                ) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.chat_usage_limits), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        ModelUsageRow(
+                            label = stringResource(R.string.chat_usage_5h),
+                            used = modelUsage.fiveHourUsed,
+                            limit = modelUsage.fiveHourLimit,
+                            hint = modelUsage.fiveHourResetText,
+                        )
+                        ModelUsageRow(
+                            label = stringResource(R.string.chat_usage_weekly),
+                            used = modelUsage.weeklyUsed,
+                            limit = modelUsage.weeklyLimit,
+                            hint = modelUsage.weeklyResetText,
+                        )
+                        modelUsage.balanceText?.let { balance ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(stringResource(R.string.chat_usage_balance), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(balance, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = PocketGreen)
+                            }
+                        }
+                        modelUsage.statusNote?.let { note ->
+                            Text(note, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
             }
             if (agentKind == AgentKind.ANTIGRAVITY) {
                 Text(stringResource(R.string.chat_effort), fontWeight = FontWeight.SemiBold)
@@ -8113,6 +8805,34 @@ private fun ChatModelBottomSheet(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ModelUsageRow(
+    label: String,
+    used: Int,
+    limit: Int?,
+    hint: String?,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Text(
+                if (limit != null) "$used / $limit" else stringResource(R.string.chat_usage_requests, used),
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (limit != null && limit > 0) {
+            LinearProgressIndicator(
+                progress = { (used.toFloat() / limit.toFloat()).coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)),
+            )
+        }
+        if (!hint.isNullOrBlank()) {
+            Text(hint, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
