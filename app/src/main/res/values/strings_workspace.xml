@@ -158,7 +158,6 @@
     <string name="ws_preview_external_blocked">External navigation is blocked in project preview</string>
     <string name="ws_open_url">Open URL</string>
     <string name="ws_refresh_preview">Refresh preview</string>
-    <string name="projects_search">Search projects</string>
     <string name="projects_search_placeholder">Search by name or language</string>
     <string name="projects_no_matching">No matching projects</string>
     <string name="projects_category_all">All</string>
