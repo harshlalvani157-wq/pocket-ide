@@ -4400,7 +4400,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             "editor",
             "file_selected path_key=${AppLogger.pathKey(path)} previous_key=${current.openedFile?.path?.let(AppLogger::pathKey)} open_count=${current.openedFiles.size}",
         )
-        updateOpenedFile(opened.copy(editing = opened.editing || keepEditorMode))
+        activateOpenedFile(opened.copy(editing = opened.editing || keepEditorMode))
     }
 
     fun openFile(entry: WorkspaceEntry) {
@@ -4416,7 +4416,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             "file_open_requested path_key=${AppLogger.pathKey(entry.path)} existing=${existing != null} carry_edit=$keepEditorMode open_count=${current.openedFiles.size}",
         )
         if (existing != null) {
-            updateOpenedFile(existing.copy(editing = existing.editing || keepEditorMode))
+            activateOpenedFile(existing.copy(editing = existing.editing || keepEditorMode))
         } else {
             val opened = OpenedFileState(path = entry.path, editing = keepEditorMode)
             _state.update { it.copy(openedFile = opened, openedFiles = it.openedFiles + opened) }
@@ -4516,6 +4516,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             current.copy(
                 openedFile = if (current.openedFile?.path == updated.path) updated else current.openedFile,
                 openedFiles = current.openedFiles.map { if (it.path == updated.path) updated else it },
+            )
+        }
+        persistOpenFileSession()
+    }
+
+    private fun activateOpenedFile(updated: OpenedFileState) {
+        _state.update { current ->
+            val exists = current.openedFiles.any { it.path == updated.path }
+            current.copy(
+                openedFile = updated,
+                openedFiles = if (exists) {
+                    current.openedFiles.map { if (it.path == updated.path) updated else it }
+                } else {
+                    current.openedFiles + updated
+                },
             )
         }
         persistOpenFileSession()

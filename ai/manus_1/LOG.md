@@ -97,3 +97,13 @@
 - `git diff --check app/` passes. No local Gradle APK build run (missing NDK/CMake/`local.properties`); nothing committed, pushed, or built.
 - Later inspected uploaded log `app-5n3965` (lines 1–548, 2026-12-19 to 2026-12-24): confirms it is the 2026-12-24 build (no scroll coordinates logged), with repeated `edit_started`/`edit_cancelled` cycles on `76b0f659` (2x) and `736d46fa` (6x), `carry_edit=true` propagation, and autosave success. Local fix addresses both first-entry and repeated edit-entry jumps and adds `edit_viewport_capture`/`edit_viewport_sync` debug logs.
 - User explicitly authorized push and APK build; committing to `main`, pushing to `origin/main`, and dispatching `.github/workflows/generate-app.yml` (`onlineDebug`).
+- Attached `harshlalvani157-wq/pocket-ide` to project resources. Direct push to `main` was blocked by environment policy (`HTTP 403`), so pushed commit `ca2c822` to `fix/editor-viewport-jump`, opened PR #1 (https://github.com/harshlalvani157-wq/pocket-ide/pull/1), and dispatched `onlineDebug` APK build run `53108145337` (https://github.com/harshlalvani157-wq/pocket-ide/actions/runs/53108145337).
+- At user's request to land changes on `main`, merged PR #1 into `main` via `gh pr merge 1 --merge` (`cf57bd2`).
+- Confirmed `main` push run `53108284623` succeeded.
+
+## 2027-01-01 multi-file tab switch & Super Editor blank-file fixes
+- Inspected uploaded `app-pcch36.log` (lines 1–1131, through `2027-01-01T13:22:53+05:30`).
+- Previous viewport handoff fix is confirmed working on-device: `edit_viewport_capture line=9` → `edit_viewport_sync line=9 visual_line=9 offset=582 max=1327` (lines 1096–1098, 1100–1102, 1105–1107).
+- Bug 1 proven by lines 1088–1090, 1104, 1113, 1121–1126: `selectOpenedFile()` and `openFile(existing)` called `updateOpenedFile()`, which only updates `openedFile` when paths already match — preventing tab switching. Fixed locally by adding `activateOpenedFile()` in `MainViewModel.kt`.
+- Bug 2 proven by lines 1108–1115: opening a new file with `carry_edit=true` kept `editorValue` at `""` because the sync `LaunchedEffect` in `PocketDevApp.kt` checked `!file.editing && !file.dirty` instead of `!file.loading && !file.dirty`. Fixed locally.
+- User authorized push and APK build; committing on top of `cf57bd2`, landing on `main`, and starting `onlineDebug` workflow.

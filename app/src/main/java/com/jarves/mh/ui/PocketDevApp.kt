@@ -6077,8 +6077,8 @@ private fun FileViewerScreen(
     val editorVertical = remember(file.path) {
         androidx.compose.foundation.ScrollState(editorOffsetByPath[file.path] ?: 0)
     }
-    LaunchedEffect(file.path, file.draft, file.editing, file.dirty) {
-        if (!file.editing && !file.dirty && editorValue.text != file.draft) {
+    LaunchedEffect(file.path, file.draft, file.loading, file.dirty) {
+        if (!file.loading && !file.dirty && editorValue.text != file.draft) {
             editorValue = TextFieldValue(file.draft)
         }
     }

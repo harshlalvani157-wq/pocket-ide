@@ -222,4 +222,12 @@ Environment limitation remains: local Android Gradle compilation may be unavaila
 - [x] Implement `lineStartOffset()`, `enterEditMode()` (Edit + Super Editor), `onTextLayout` post-layout scroll handoff with `withFrameNanos`, target-line cursor placement, and `edit_viewport_capture` / `edit_viewport_sync` debug logging.
 - [x] Verify `git diff --check` passes.
 - [x] User authorized `"push"` and `"build"`: committing, pushing to `origin/main`, and dispatching `onlineDebug` APK workflow.
-- [ ] Verify on-device by scrolling to a deep line (e.g. line 879), clicking Edit or Super Editor, cancelling, scrolling again, and re-entering edit mode.
+- [x] Verify on-device viewport handoff via `app-pcch36.log`: `edit_viewport_capture line=9` → `edit_viewport_sync line=9 visual_line=9 offset=582 max=1327`.
+
+## Multi-file tab switch & Super Editor blank-file fixes (2027-01-01)
+- [x] Inspect `app-pcch36.log` (lines 1067–1131): confirmed repeated `file_selected` keeping same `previous_key` (`1121–1126`) and `carry_edit=true` new file staying blank until cancel+re-enter (`1108–1115`).
+- [x] Add `activateOpenedFile()` in `MainViewModel.kt` and call it from `selectOpenedFile()` and `openFile(existing)`.
+- [x] Fix `editorValue` sync guard in `PocketDevApp.kt` from `!file.editing` to `!file.loading` (keeping `!file.dirty`).
+- [x] Verify `git diff --check` passes.
+- [x] User authorized push and APK build: committing, landing on `main`, and triggering `onlineDebug` workflow.
+- [ ] Verify both fixes on-device.
