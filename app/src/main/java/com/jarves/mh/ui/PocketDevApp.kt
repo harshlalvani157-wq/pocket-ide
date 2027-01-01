@@ -8741,34 +8741,47 @@ private fun ChatModelBottomSheet(
             }
             if (modelUsage != null) {
                 Spacer(Modifier.height(8.dp))
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(stringResource(R.string.chat_usage_limits), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        ModelUsageRow(
-                            label = stringResource(R.string.chat_usage_5h),
-                            used = modelUsage.fiveHourUsed,
-                            limit = modelUsage.fiveHourLimit,
-                            hint = modelUsage.fiveHourResetText,
-                        )
-                        ModelUsageRow(
-                            label = stringResource(R.string.chat_usage_weekly),
-                            used = modelUsage.weeklyUsed,
-                            limit = modelUsage.weeklyLimit,
-                            hint = modelUsage.weeklyResetText,
-                        )
-                        modelUsage.balanceText?.let { balance ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(stringResource(R.string.chat_usage_balance), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(balance, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = PocketGreen)
+                    ModelUsagePill(
+                        windowLabel = "5h",
+                        used = modelUsage.fiveHourUsed,
+                        limit = modelUsage.fiveHourLimit,
+                        resetText = modelUsage.fiveHourResetText,
+                    )
+                    ModelUsagePill(
+                        windowLabel = "7d",
+                        used = modelUsage.weeklyUsed,
+                        limit = modelUsage.weeklyLimit,
+                        resetText = modelUsage.weeklyResetText,
+                    )
+                    modelUsage.balanceText?.let { balance ->
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    stringResource(R.string.chat_usage_balance),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    balance,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = PocketGreen,
+                                )
                             }
-                        }
-                        modelUsage.statusNote?.let { note ->
-                            Text(note, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -8810,29 +8823,79 @@ private fun ChatModelBottomSheet(
 }
 
 @Composable
-private fun ModelUsageRow(
-    label: String,
+private fun ModelUsagePill(
+    windowLabel: String,
     used: Int,
     limit: Int?,
-    hint: String?,
+    resetText: String?,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+    val hasLimit = limit != null && limit > 0
+    val remainingFraction = if (hasLimit) {
+        ((limit!! - used).toFloat() / limit.toFloat()).coerceIn(0f, 1f)
+    } else {
+        1f
+    }
+    val barColor = when {
+        !hasLimit -> PocketGreen
+        remainingFraction > 0.35f -> PocketGreen
+        remainingFraction > 0.15f -> PocketOrange
+        else -> MaterialTheme.colorScheme.error
+    }
+    val valueText = if (hasLimit) {
+        "${(remainingFraction * 100f).roundToInt()}%"
+    } else {
+        "$used req"
+    }
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
             Text(
-                if (limit != null) "$used / $limit" else stringResource(R.string.chat_usage_requests, used),
+                windowLabel,
                 fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                softWrap = false,
             )
-        }
-        if (limit != null && limit > 0) {
-            LinearProgressIndicator(
-                progress = { (used.toFloat() / limit.toFloat()).coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)),
+            Box(
+                modifier = Modifier
+                    .width(28.dp)
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(remainingFraction)
+                        .clip(RoundedCornerShape(50))
+                        .background(barColor),
+                )
+            }
+            Text(
+                valueText,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = barColor,
+                maxLines = 1,
+                softWrap = false,
             )
-        }
-        if (!hint.isNullOrBlank()) {
-            Text(hint, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!resetText.isNullOrBlank()) {
+                Text(
+                    "· $resetText",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         }
     }
 }

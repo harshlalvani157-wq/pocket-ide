@@ -18,17 +18,19 @@
   - **PR #1 (merged to `main` as `cf57bd2`):** https://github.com/harshlalvani157-wq/pocket-ide/pull/1 (direct push to `main` was blocked by session policy `HTTP 403`, so pushed to `fix/editor-viewport-jump` and merged via `gh pr merge 1`).
   - **`onlineDebug` APK build run on `main` (`cf57bd2`):** https://github.com/harshlalvani157-wq/pocket-ide/actions/runs/53108284623 (**success**, verified on-device via `app-pcch36.log`: `edit_viewport_capture line=9` → `edit_viewport_sync line=9 visual_line=9 offset=582 max=1327`).
 - **Latest pushed build on `main` (`2db8483`):** Tab switching (`activateOpenedFile`) and Super Editor blank-file fix (`!file.loading && !file.dirty`) — run `53109926823`.
-- **Latest feature upgrade (2027-01-01, push & build authorized):** Approved plan implemented across `Models.kt`, `AppPreferences.kt`, `MainViewModel.kt`, `PocketDevApp.kt`, and `values/strings_workspace.xml` (usage reference screenshot received later as `photo-20270101-140045-20149l.jpg`; user will test current UI first before deciding whether to restyle).
+- **Latest feature upgrade (2027-01-01, `main` at `344fd5b`, APK build **success**):**
+  - **Run `53115015719` (`onlineDebug`, 2m40s):** https://github.com/harshlalvani157-wq/pocket-ide/actions/runs/53115015719
+  - Approved plan implemented across `Models.kt`, `AppPreferences.kt`, `MainViewModel.kt`, `PocketDevApp.kt`, and `values/strings_workspace.xml` (usage reference screenshot received later as `photo-20270101-140045-20149l.jpg`; user will test current UI first before deciding whether to restyle).
   1. **Projects Search:** Search button on the right of "Your projects" revealing an inline filter field (name, description, slug, language).
   2. **Telegram-style Categories:** User-created category chips below "Your projects" (`All`, categories, `+` chip), long-press chip to rename/delete, assign projects via 3-dot or long-press sheet.
   3. **Custom Project Logo:** Pick any image (scaled to max 256×256 PNG under `files/project-logos/<id>.png`), change/remove from 3-dot or long-press sheet, cleaned up on delete.
   4. **HSV Card Color Picker:** Matching screenshot 2 — editable hex pill, preview swatch, 2D Hue×Saturation canvas, brightness slider, reset & apply, rendered as a horizontal gradient card background with tinted border.
   5. **Project Long-Press Bottom Sheet:** Same `ModalBottomSheet` style as Files drawer, exposing Rename, Add/Change/Remove Logo, Categories, Card Color, Stop code-server (when running), and Delete.
-  6. **Chat Model Usage & Limits Card:** Added inside `ChatModelBottomSheet` showing rolling 5h & 7d local request counts, DeepSeek balance (when configured), honest status note, and refresh trigger.
+  6. **Chat Model Usage & Limits Pills (updated locally 2027-01-01):** Restyled `ChatModelBottomSheet` to compact side-by-side `5h` and `7d` pills matching `photo-20270101-140045-20149l.jpg` (`5h [bar] <value> · 4h 59m` | `7d [bar] <value> · 6d 23h`) plus optional DeepSeek balance pill; shows real `%` when a limit exists or honest `<n> req` for local rolling counts.
   7. **Cold-Start-Only Model Sync:** Guarded by process-scoped `startupModelSyncDone` in `MainViewModel.companion object` so recents resume never re-syncs; cold start runs `refreshAntigravityModels(silent = true)` + `refreshModelUsage()` once.
   8. **Super Editor Global Cancel:** `cancelFileEdit()` turns off `editing` on ALL open files while keeping every file open (only the active file discards its draft).
   9. **Instant Nav Bar Drag:** Switched `PocketAnimatedNavigationBar` from `detectDragGesturesAfterLongPress` to `detectHorizontalDragGestures` (no hold delay, works on both homepage and inside projects).
-- **Next steps:** Verify the new `main` `onlineDebug` APK build and test all 9 features on-device. If the user wants the usage card restyled to match `photo-20270101-140045-20149l.jpg`, update `ChatModelBottomSheet` accordingly.
+- **Next steps:** Wait for user to say `"push"` or `"build"` to push the restyled compact usage pills and trigger a new `onlineDebug` APK build.
 
 ## Codebase map (verified Step 1, 2027-01-01)
 - **Root config:** `build.gradle.kts` (AGP `8.13.2`, Kotlin `2.2.21`, Compose plugin `2.2.21`), `settings.gradle.kts` (`rootProject.name = "MobileHarness"`, `:app`), `app/build.gradle.kts` (`applicationId = "IDE.POCKET"`, `namespace = "com.jarves.mh"`, flavors `online` / `offline`, signing `signing/pocket-ide-debug.keystore` for debug, `arm64-v8a` only, Compose BOM `2025.02.00`).

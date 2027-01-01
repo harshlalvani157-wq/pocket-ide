@@ -3052,21 +3052,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         statusNote: String? = null,
     ): ModelUsageSnapshot {
         val now = System.currentTimeMillis()
-        val fiveHoursAgo = now - 5L * 60L * 60L * 1000L
+        val fiveHoursMs = 5L * 60L * 60L * 1000L
+        val sevenDaysMs = 7L * 24L * 60L * 60L * 1000L
         val timestamps = preferences.loadAgentUsageTimestamps(agent, now)
-        val fiveHourUsed = timestamps.count { it >= fiveHoursAgo }
-        val weeklyUsed = timestamps.size
+        val fiveHourTimestamps = timestamps.filter { it >= now - fiveHoursMs }
+        val fiveHourResetMs = fiveHourTimestamps.minOrNull()?.let { (it + fiveHoursMs - now).coerceAtLeast(0L) }
+        val weeklyResetMs = timestamps.minOrNull()?.let { (it + sevenDaysMs - now).coerceAtLeast(0L) }
         return ModelUsageSnapshot(
-            fiveHourUsed = fiveHourUsed,
+            fiveHourUsed = fiveHourTimestamps.size,
             fiveHourLimit = null,
-            fiveHourResetText = "Rolling 5h window",
-            weeklyUsed = weeklyUsed,
+            fiveHourResetText = formatCompactDuration(fiveHourResetMs ?: fiveHoursMs),
+            weeklyUsed = timestamps.size,
             weeklyLimit = null,
-            weeklyResetText = "Rolling 7d window",
+            weeklyResetText = formatCompactDuration(weeklyResetMs ?: sevenDaysMs),
             balanceText = balanceText,
-            statusNote = statusNote ?: "Local request count (provider quota API unavailable)",
+            statusNote = statusNote,
             updatedAtMillis = now,
         )
+    }
+
+    private fun formatCompactDuration(millis: Long): String {
+        val totalMinutes = (millis / 60_000L).coerceAtLeast(0L)
+        val days = totalMinutes / (24L * 60L)
+        val hours = (totalMinutes % (24L * 60L)) / 60L
+        val minutes = totalMinutes % 60L
+        return when {
+            days > 0L -> "${days}d ${hours}h"
+            hours > 0L -> "${hours}h ${minutes}m"
+            else -> "${minutes}m"
+        }
     }
 
     fun recordAgentRequestUsage(agent: AgentKind) {

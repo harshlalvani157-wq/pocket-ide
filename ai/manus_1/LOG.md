@@ -116,3 +116,10 @@
 - User uploaded usage reference screenshot (`photo-20270101-140045-20149l.jpg`) and asked to push & start APK build first to test the current UI before deciding on any restyling.
 - Pushed as `daaf7c0`; run `53113711449` failed in `MergeResources` due to duplicate `projects_search` string (`strings.xml` and `strings_workspace.xml`). Removed the duplicate from `strings_workspace.xml`, verified 0 duplicates across all `values/*.xml`, pushing fix to `main` and starting replacement build.
 - Pushed as `0a55ab9`; run `53114552435` failed at `compileOnlineDebugKotlin` on `MainViewModel.kt:683` (`Unresolved reference 'startupModelSyncDone'`). Added `@Volatile private var startupModelSyncDone = false` inside `MainViewModel.companion object`, pushing fix and watching CI to completion.
+- Pushed as `344fd5b`; run `53115015719` **succeeded** in 2m40s (`PocketIDE-APKs` uploaded). Unfinished: on-device verification of all 9 features.
+
+## 2027-01-01 usage section restyle (local only)
+- User asked to restyle the `ChatModelBottomSheet` usage section to match the compact side-by-side `5h` / `7d` pills screenshot (`photo-20270101-140045-20149l.jpg`).
+- Replaced `ModelUsageRow` card in `PocketDevApp.kt` with horizontal scrollable `ModelUsagePill` chips (`5h [bar] <value> · <reset>` | `7d [bar] <value> · <reset>` + optional DeepSeek balance pill), removing verbose status text.
+- Updated `buildLocalUsageSnapshot()` in `MainViewModel.kt` with `formatCompactDuration()` (e.g. `4h 59m`, `6d 23h`).
+- `git diff --check` passes. Kept local only until user says `"push"` or `"build"`.
