@@ -76,3 +76,24 @@
 ## 2026-12-27 viewport correction delivery
 - Committed and pushed the viewport handoff race fix as `e258737`.
 - Dispatched replacement `onlineDebug` workflow `52081806991`: https://github.com/harshlalvani157-wq/pocket-ide/actions/runs/52081806991. It is pending and intentionally not awaited.
+
+## 2027-01-01 agent takeover (Step 1)
+- Cloned `https://github.com/harshlalvani157-wq/pocket-ide` locally to `/home/antigravity/harshlalvani157-wq/pocket-ide` (note: the session's mounted project repo was `pocket-ide_2`).
+- Read all 7 files in `ai/manus_1/`, inspected the project structure, Gradle configs, CI workflow, and last 30 commits; HEAD is `2584ff6` (`Update viewport APK retry status [skip ci]`).
+- Verified GitHub Actions conclusions via `gh run list`: `52081806991` (`e258737`) **success**, `51548067692` (`1db26a8`) **success**, `51547536996` (`aedebcd`) **failure**, `50456094967` (`0f77c7f`) **cancelled** (superseded by `50456160782` on `97d0703`, **success**).
+- Checked local toolchain: `ANDROID_HOME=/opt/android-sdk` with `platforms/android-{34,35,36}`, `build-tools/{33.0.2,34.0.0,35.0.0}`, JDK 21; no `ndk/28.2.13676358`, `cmake/3.22.1`, or `local.properties` preinstalled.
+- Updated stale statuses in `ai/manus_1/context.md` and `ai/manus_1/todo.md` locally only; no source code changed, no commits or pushes made.
+- Unfinished: awaiting user confirmation of takeover summary and next task.
+
+## 2027-01-01 workflow rules & codebase map
+- Recorded user's 3 rules in `ai/manus_1/rules.md`: local-only Git (no push/build until explicit `"push"` or `"build"`), live `ai/manus_1/` updates for handoff to agent 4, and `"wrap up"` final memory sync (staying local until `"push"`).
+- Added a compact Step 1 codebase map (build/config, native bridge, packages, CI workflow, test count) to `ai/manus_1/context.md`.
+- Everything remains local only; no source code changed, no push, no build.
+
+## 2027-01-01 edit/super-editor viewport jump fix (local only)
+- Attempted to fetch `https://manus.im/share/file/57b9838c-6af8-4ba4-90a1-666756b8ce42`; browse tool could not access that URL.
+- Diagnosed the exact jump-to-line-1 causes in `FileViewerScreen` (`PocketDevApp.kt`): pre-layout `scrollTo` clamped when `editorVertical.maxValue == 0`, stale `editorOffsetByPath` preventing re-entry from adopting a new read-only line, approximate hardcoded line-height math (`19.sp + 2.dp` vs `20.sp + 10.dp` + wrapping), cursor remaining at `TextRange.Zero`, un-gated `readLineByPath` writes, and `editorValue` not syncing from `file.draft` after async load.
+- Implemented local fix in `PocketDevApp.kt`: `lineStartOffset()`, `enterEditMode()` for Edit and Super Editor buttons, `onTextLayout` capture on `BasicTextField`, post-layout scroll after `maxValue > 0` + `withFrameNanos`, cursor placement at target line start when clean/untouched, and `edit_viewport_capture` / `edit_viewport_sync` `AppLogger.debug` logs.
+- `git diff --check app/` passes. No local Gradle APK build run (missing NDK/CMake/`local.properties`); nothing committed, pushed, or built.
+- Later inspected uploaded log `app-5n3965` (lines 1–548, 2026-12-19 to 2026-12-24): confirms it is the 2026-12-24 build (no scroll coordinates logged), with repeated `edit_started`/`edit_cancelled` cycles on `76b0f659` (2x) and `736d46fa` (6x), `carry_edit=true` propagation, and autosave success. Local fix addresses both first-entry and repeated edit-entry jumps and adds `edit_viewport_capture`/`edit_viewport_sync` debug logs.
+- User explicitly authorized push and APK build; committing to `main`, pushing to `origin/main`, and dispatching `.github/workflows/generate-app.yml` (`onlineDebug`).

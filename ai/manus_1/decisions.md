@@ -73,3 +73,7 @@ Store editor viewport state by opened-file path, not by the currently active com
 
 ## Read-only to edit viewport race decision (2026-12-27)
 - Treat presence of a path in `editorOffsetByPath` as evidence of a prior editable viewport. Do not create that entry with offset `0` during the first edit-mode composition; otherwise it can race the read-only line handoff and cause a jump to line 1.
+
+## Exact post-layout editor viewport handoff decision (2027-01-01)
+- Do not estimate edit-mode pixel offsets from read-only line height (`19.sp + 2.dp`) or scroll before `BasicTextField` has laid out. Use `enterEditMode()` to capture the live `codeListState.firstVisibleItemIndex` on every Edit/Super Editor click (overriding any stale `editorOffsetByPath` from a previous edit session), map logical line → character offset via `lineStartOffset()` → `TextLayoutResult.getLineForOffset()` → `getLineTop()`, wait until `editorVertical.maxValue > 0` and one `withFrameNanos`, scroll to that exact pixel offset, and place the cursor at the target line start when the buffer is clean and selection is still `TextRange.Zero`.
+- Add `edit_viewport_capture` and `edit_viewport_sync` `AppLogger.debug` events so future attached logs directly show line, visual line, offset, and `maxValue` without logging file paths or contents.

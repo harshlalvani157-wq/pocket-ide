@@ -293,7 +293,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import com.jarves.mh.network.ConnectionValidation
 import com.jarves.mh.network.DiscoveredModel
 import com.jarves.mh.network.ModelDiscoveryResult
@@ -6000,6 +6002,17 @@ private fun AndroidHealthCheckCard(
     }
 }
 
+private fun lineStartOffset(text: String, zeroBasedLine: Int): Int {
+    if (zeroBasedLine <= 0) return 0
+    var line = 0
+    var index = 0
+    while (index < text.length && line < zeroBasedLine) {
+        if (text[index] == '\n') line++
+        index++
+    }
+    return index
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FileViewerScreen(
@@ -6053,8 +6066,10 @@ private fun FileViewerScreen(
     var redoHistory by remember(file.path) { mutableStateOf(emptyList<TextFieldValue>()) }
     val readLineByPath = remember { mutableStateMapOf<String, Int>() }
     val editorOffsetByPath = remember { mutableStateMapOf<String, Int>() }
+    var pendingEditorLine by remember(file.path) { mutableStateOf<Int?>(null) }
+    var editorTextLayout by remember(file.path) { mutableStateOf<TextLayoutResult?>(null) }
     val density = LocalDensity.current
-    val lineHeightPx = with(density) { 19.sp.toPx() + 2.dp.toPx() }
+    val editorTopPaddingPx = with(density) { 10.dp.toPx() }
     val initialReadLine = readLineByPath[file.path]
         ?: file.targetLine?.minus(1)?.coerceAtLeast(0)
         ?: 0
@@ -6062,23 +6077,62 @@ private fun FileViewerScreen(
     val editorVertical = remember(file.path) {
         androidx.compose.foundation.ScrollState(editorOffsetByPath[file.path] ?: 0)
     }
-    LaunchedEffect(file.path, codeListState.firstVisibleItemIndex) {
-        readLineByPath[file.path] = codeListState.firstVisibleItemIndex
+    LaunchedEffect(file.path, file.draft, file.editing, file.dirty) {
+        if (!file.editing && !file.dirty && editorValue.text != file.draft) {
+            editorValue = TextFieldValue(file.draft)
+        }
+    }
+    LaunchedEffect(file.path, file.editing, codeListState.firstVisibleItemIndex) {
+        // Record read-only scroll position only while viewing in read-only mode, so entering
+        // edit mode never overwrites the line the user was reading with a disposed list index.
+        if (!file.editing) {
+            readLineByPath[file.path] = codeListState.firstVisibleItemIndex
+        }
     }
     LaunchedEffect(file.path, file.editing, editorVertical.value) {
-        // Do not create a zero editable offset on the first edit-mode composition. The
-        // read-only-to-edit handoff below needs to see that this file has no prior editor
-        // position so it can carry over the visible read-only line.
-        if (file.editing && (editorVertical.value != 0 || editorOffsetByPath.containsKey(file.path))) {
+        // Do not persist a zero/stale offset while a read-only-to-edit handoff is pending.
+        if (file.editing && pendingEditorLine == null &&
+            (editorVertical.value != 0 || editorOffsetByPath.containsKey(file.path))
+        ) {
             editorOffsetByPath[file.path] = editorVertical.value
         }
     }
     LaunchedEffect(file.path, file.editing) {
-        if (file.editing && editorVertical.value == 0 && codeListState.firstVisibleItemIndex > 0 &&
-            !editorOffsetByPath.containsKey(file.path)
-        ) {
-            editorVertical.scrollTo((codeListState.firstVisibleItemIndex * lineHeightPx).roundToInt())
+        if (file.editing && pendingEditorLine == null && !editorOffsetByPath.containsKey(file.path)) {
+            val fallbackLine = readLineByPath[file.path] ?: initialReadLine
+            if (fallbackLine > 0) {
+                pendingEditorLine = fallbackLine
+            }
         }
+    }
+    LaunchedEffect(file.path, file.editing, pendingEditorLine, editorTextLayout, editorVertical.maxValue) {
+        val targetLine = pendingEditorLine ?: return@LaunchedEffect
+        if (!file.editing) return@LaunchedEffect
+        if (targetLine <= 0) {
+            pendingEditorLine = null
+            return@LaunchedEffect
+        }
+        val layout = editorTextLayout ?: return@LaunchedEffect
+        val text = editorValue.text
+        val charOffset = lineStartOffset(text, targetLine).coerceIn(0, layout.layoutInput.text.length)
+        val visualLine = layout.getLineForOffset(charOffset)
+        val targetOffset = (layout.getLineTop(visualLine) + editorTopPaddingPx).roundToInt().coerceAtLeast(0)
+        // Wait until the editor Row/BasicTextField finishes measuring so maxValue isn't still 0.
+        if (editorVertical.maxValue == 0 && targetOffset > 0) return@LaunchedEffect
+        withFrameNanos { }
+        val finalOffset = targetOffset.coerceIn(0, editorVertical.maxValue)
+        editorVertical.scrollTo(finalOffset)
+        editorOffsetByPath[file.path] = finalOffset
+        // Place the cursor at the visible target line when untouched so tapping/focusing
+        // does not yank the viewport back to line 1.
+        if (!file.dirty && editorValue.selection == TextRange.Zero && charOffset > 0) {
+            editorValue = editorValue.copy(selection = TextRange(charOffset))
+        }
+        AppLogger.debug(
+            "editor",
+            "edit_viewport_sync path_key=${AppLogger.pathKey(file.path)} line=${targetLine + 1} visual_line=${visualLine + 1} offset=$finalOffset max=${editorVertical.maxValue}",
+        )
+        pendingEditorLine = null
     }
     LaunchedEffect(file.path) {
         AppLogger.debug(
@@ -6098,6 +6152,17 @@ private fun FileViewerScreen(
         }
     }
     val currentMatch = matches.indexOfFirst { it >= editorValue.selection.start }.let { if (it < 0 && matches.isNotEmpty()) 0 else it }
+
+    fun enterEditMode() {
+        val line = codeListState.firstVisibleItemIndex
+        readLineByPath[file.path] = line
+        pendingEditorLine = line
+        AppLogger.debug(
+            "editor",
+            "edit_viewport_capture path_key=${AppLogger.pathKey(file.path)} line=${line + 1}",
+        )
+        onBeginEdit()
+    }
 
     fun leaveEditor() {
         if (file.dirty) showUnsavedDialog = true else onCancelEdit()
@@ -6210,7 +6275,7 @@ private fun FileViewerScreen(
                         }
                     } else if (file.content != null) {
                         if (file.readOnlyReason == null) {
-                            IconButton(onClick = onBeginEdit, enabled = editingAllowed) {
+                            IconButton(onClick = ::enterEditMode, enabled = editingAllowed) {
                                 Icon(Icons.Default.Edit, stringResource(R.string.edit_file))
                             }
                         }
@@ -6226,7 +6291,7 @@ private fun FileViewerScreen(
                                     DropdownMenuItem(
                                         text = { Text(stringResource(R.string.super_editor)) },
                                         leadingIcon = { Icon(Icons.Default.Edit, null) },
-                                        onClick = { showFileActions = false; onBeginEdit() },
+                                        onClick = { showFileActions = false; enterEditMode() },
                                     )
                                 }
                                 DropdownMenuItem(
@@ -6460,6 +6525,7 @@ private fun FileViewerScreen(
                                     color = codeText,
                                 ),
                                 visualTransformation = editorSyntaxTransformation(fileName, editorPalette),
+                                onTextLayout = { editorTextLayout = it },
                                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                             )
                         }

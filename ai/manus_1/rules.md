@@ -18,4 +18,10 @@ Do not weaken HTTPS/local-network checks, artifact verification, secret redactio
 
 Inspect related tests before changing deterministic behavior and add focused tests where practical. Run the narrowest relevant Gradle flavor task, then broader checks when the Android SDK/NDK are available. Record environment failures separately from source failures.
 
-Before finishing, inspect `git diff` and `git status`. Do not commit or push automatically. A push requires a fresh explicit user request. Keep both this folder and the parent `ai/` memory current when architecture or project status changes.
+Before finishing, inspect `git diff` and `git status`. Keep both this folder and the parent `ai/` memory current when architecture or project status changes.
+
+## Agent workflow rules (set by user 2027-01-01)
+
+1. **Git:** Work **locally only**. Commit locally if needed, but do **NOT** push and do **NOT** start an APK build workflow until the user explicitly says `"push"` or `"build"`. If unsure, ask first.
+2. **Memory:** Keep `ai/manus_1/` updated in real time as work happens so the next agent can take over with zero lost context. After every meaningful change or decision, update the relevant memory file and add a dated entry to `LOG.md`.
+3. **Wrap up:** When the user says `"wrap up"`, do a final memory update, ensure `"Current status / Next steps"` at the top of `context.md` is accurate, and confirm it is done. Memory files stay local too until the user says `"push"`.

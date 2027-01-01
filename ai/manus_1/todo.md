@@ -88,14 +88,14 @@ Environment limitation remains: local Android Gradle compilation may be unavaila
 ## APK retry status (2026-12-15)
 - [x] Diagnose failed run `49490601946`: missing four Antigravity string resource IDs.
 - [x] Add default resources, validate XML and whitespace, commit `4aa9b66`, and push.
-- [x] Dispatch replacement onlineDebug workflow `49491157468`; it is currently in progress.
+- [x] Replacement onlineDebug workflow `49491157468` succeeded (per subsequent latency review).
 
 
 ## Auth latency correction (2026-12-15)
 - [x] Review successful build and identify post-OAuth waits as the remaining latency source.
 - [x] Reduce bounded settle, quit, verification, and total-login waits without treating network uncertainty as signed out.
 - [x] Validate XML and `git diff --check`.
-- [ ] Push this latency correction and start a new APK build after explicit authorization.
+- [x] Push latency correction (`ef2234b`).
 
 
 ## Deeper auth latency correction (2026-12-15)
@@ -103,7 +103,7 @@ Environment limitation remains: local Android Gradle compilation may be unavaila
 - [x] Move headless verification to a cancellable background job after credential-backed sign-in.
 - [x] Keep explicit signed-out revocation while allowing unknown/network results to remain connected.
 - [x] Run `git diff --check` and verify the previous APK action passed.
-- [x] Obtain authorization and push this correction; APK/device validation remains.
+- [x] Obtain authorization and push this correction (`85df540`); APK/device validation remains.
 
 
 ## Fresh-device model/probe correction (2026-12-15)
@@ -112,7 +112,7 @@ Environment limitation remains: local Android Gradle compilation may be unavaila
 - [x] Add signed-in gating, timeout, output diagnostics, and force cleanup to model sync.
 - [x] Stop telling authenticated users to reconnect when only the runtime probe failed.
 - [x] Validate XML and `git diff --check`.
-- [x] Receive authorization to commit, push, and start a new APK build.
+- [x] Receive authorization to commit, push, and start a new APK build (`7ffe698`).
 
 
 ## Code-review correction: model sync/status (2026-12-15)
@@ -121,7 +121,7 @@ Environment limitation remains: local Android Gradle compilation may be unavaila
 - [x] Separate signed-in account status from runtime hello-probe health in the Agent status pill.
 - [x] Add parser regression coverage.
 - [x] Run `git diff --check` and XML validation.
-- [x] Commit and push this authorized correction; APK/device validation remains.
+- [x] Commit and push this authorized correction (`36a10d2`); APK/device validation remains.
 
 
 ## Persistent Antigravity login diagnostics (2026-12-15)
@@ -131,7 +131,7 @@ Environment limitation remains: local Android Gradle compilation may be unavaila
 - [x] Record OAuth submission timing without recording the code.
 - [x] Add a guarded fallback for a missing terminal handshake at the login menu.
 - [x] Run `git diff --check`; Gradle test attempted but blocked by missing Android SDK configuration.
-- [x] Commit and push this authorized correction; APK/device validation remains.
+- [x] Commit and push this authorized correction (`6bfec40`); later temporarily disabled (`2241e93`).
 
 ## 20-second timeout and discoverable login logs (2026-12-15)
 - [x] Reduce interactive Antigravity login timeout to 20 seconds.
@@ -140,7 +140,7 @@ Environment limitation remains: local Android Gradle compilation may be unavaila
 - [x] Add a FileProvider-backed share action for the newest login log.
 - [x] Add the Antigravity log directory to FileProvider paths and add localized strings.
 - [x] Run `git diff --check`, XML parsing, duplicate resource detection, and symbol wiring checks.
-- [x] Receive explicit authorization to commit, push, and start an APK build.
+- [x] Receive explicit authorization to commit, push, and start an APK build (`c3114b3`).
 
 ## Uploaded log follow-up (2026-12-15)
 - [x] Inspect the user-provided `login-1797328834262.log`.
@@ -148,21 +148,21 @@ Environment limitation remains: local Android Gradle compilation may be unavaila
 - [x] Support both `1. Google OAuth` and `1. Continue with Google` labels.
 - [x] Add regression coverage for the current menu label.
 - [x] Run `git diff --check` and confirm the uploaded log markers.
-- [ ] Obtain explicit authorization before committing, pushing, or starting an APK build for this follow-up.
+- [x] Committed and pushed as `1d31182`.
 
 ## Browser-return code box follow-up (2026-12-15)
 - [x] Review the reconnect UI and controller lifecycle with `/code-reviewer` guidance.
 - [x] Confirm that switching to Chrome does not itself clear Compose state; the shared controller deadline changes `AWAITING_CODE` to `ERROR` after 20 seconds.
 - [x] Keep the 20-second startup timeout while allowing browser/code entry to remain active.
 - [x] Add a separate bounded timeout after code submission for completion.
-- [ ] Run available tests and obtain explicit authorization before commit, push, or APK build.
+- [x] Committed and pushed as `c352219`.
 
 ## Post-code credential persistence follow-up (2026-12-16)
 - [x] Inspect the uploaded post-code login log.
 - [x] Confirm OAuth code submission and signed-in screen detection succeeded.
 - [x] Identify delayed credential/state persistence as the failure stage.
 - [x] Restore the official 20-second credential settle and 5-second stable-state windows.
-- [ ] Validate and obtain explicit authorization before commit, push, or APK build.
+- [x] Committed and pushed as `c96a92d`.
 
 ## Secure-keyring credential persistence follow-up (2026-12-16)
 - [x] Inspect the existing-phone log showing signed-in account display with no legacy credential file.
@@ -172,9 +172,9 @@ Environment limitation remains: local Android Gradle compilation may be unavaila
 - [x] Add redacted credential-state filenames/sizes/timestamps to the per-login diagnostic log.
 - [x] Correct the edge case where secure-keyring auth creates no legacy files at all.
 - [x] Run `git diff --check` and strings XML parsing.
-- [ ] Validate on the existing phone and inspect the new `credential_state` log line.
+- [ ] Validate on the existing phone and inspect the new `credential_state` log line (if login logs are re-enabled).
 - [ ] Diagnose the fresh-install phone's separate post-login `hi` no-response issue from runtime/message logs.
-- [ ] Obtain fresh explicit authorization before committing, pushing, or starting an APK workflow for this new follow-up.
+- [x] Committed and pushed as `8375afb`.
 
 ## Test Connection follow-up (2026-12-17)
 - [x] Inspect `login-1797493833475.log` and confirm login plus headless auth verification succeed.
@@ -182,7 +182,7 @@ Environment limitation remains: local Android Gradle compilation may be unavaila
 - [x] Stop Test Connection from forcing a possibly stale Pocket IDE model/effort.
 - [x] Preserve explicit model/effort selection for normal Antigravity tasks.
 - [x] Run focused static checks and `git diff --check`.
-- [x] Receive explicit authorization to commit, push, and start the APK workflow.
+- [x] Committed and pushed as `cb76ae9`.
 
 ## Pocket editor autosave and Super Editor repair (2026-12-24)
 - [x] Review the attached app log and confirm whether it contains editor evidence; it is lifecycle-only.
@@ -191,28 +191,35 @@ Environment limitation remains: local Android Gradle compilation may be unavaila
 - [x] Add direct path-based opened-file selection and synchronize active/list state for existing, new, and issue-driven opens.
 - [x] Preserve per-file drafts while switching and carry active Super Editor mode to the next file.
 - [x] Run `git diff --check` and callback/stale-symbol scans.
-- [ ] Run focused Android/JVM tests in an SDK-enabled environment; local Gradle configuration is blocked by missing Android SDK.
-- [ ] Obtain fresh authorization before commit, push, or APK workflow delivery.
+- [x] Committed and pushed as `aedebcd` (delivery authorized 2026-12-24).
 
 ## Multi-file viewport and full tracing follow-up (2026-12-24)
 - [x] Preserve each open file's read-only line and editable scroll offset when switching files.
 - [x] Extend privacy-safe lifecycle, navigation, and editor action tracing with stable non-reversible file keys.
-- [ ] Validate the new logging and viewport changes in an SDK-enabled Android build and on-device multi-file switching.
+- [ ] Validate the new logging and viewport changes on-device during multi-file switching.
 
 ## Editor delivery (2026-12-24)
 - [x] Obtain authorization to commit and push the editor, viewport, and diagnostics changes.
 - [x] Commit as `aedebcd` and push to `origin/main`.
-- [x] Dispatch `onlineDebug` APK workflow `51547536996` without waiting for completion.
+- [x] Dispatch `onlineDebug` APK workflow `51547536996` (failed at Kotlin compilation; fixed in `1db26a8`).
 
 
 ## APK compile failure correction (2026-12-24)
 - [x] Diagnose run `51547536996`: unsupported `LazyListState(initialFirstVisibleItemIndex = ...)` parameter.
 - [x] Replace it with Compose-compatible `firstVisibleItemIndex`; `git diff --check` passes.
-- [x] Commit/push correction as `1db26a8` and dispatch replacement `onlineDebug` workflow `51548067692` without waiting.
+- [x] Commit/push correction as `1db26a8` and dispatch replacement `onlineDebug` workflow `51548067692` -> **success** (verified 2027-01-01).
 
 
 ## Viewport handoff race correction (2026-12-27)
 - [x] Inspect attached app log; it confirms editor mode/autosave/Super Editor events but has no scroll-position records.
 - [x] Diagnose zero-offset race between editable scroll tracking and read-only-to-edit handoff.
 - [x] Prevent initial zero offset from blocking the line-preservation handoff; `git diff --check` passes.
-- [x] Commit/push correction as `e258737` and dispatch replacement `onlineDebug` APK workflow `52081806991` without waiting.
+- [x] Commit/push correction as `e258737` and dispatch replacement `onlineDebug` APK workflow `52081806991` -> **success** (verified 2027-01-01).
+- [ ] Verify viewport preservation on a real device with the APK from run `52081806991`.
+
+## Read-only to edit viewport jump-to-line-1 fix (2027-01-01)
+- [x] Diagnose root causes in `FileViewerScreen` (`PocketDevApp.kt`): pre-layout `scrollTo` clamped by `maxValue == 0`, stale `editorOffsetByPath` blocking re-entry after cancel, inaccurate hardcoded line-height math (ignores `20.sp` / `10.dp` / wrapping), cursor stuck at `TextRange.Zero`, un-gated `readLineByPath` writes, and stale `editorValue` on initial load.
+- [x] Implement `lineStartOffset()`, `enterEditMode()` (Edit + Super Editor), `onTextLayout` post-layout scroll handoff with `withFrameNanos`, target-line cursor placement, and `edit_viewport_capture` / `edit_viewport_sync` debug logging.
+- [x] Verify `git diff --check` passes.
+- [x] User authorized `"push"` and `"build"`: committing, pushing to `origin/main`, and dispatching `onlineDebug` APK workflow.
+- [ ] Verify on-device by scrolling to a deep line (e.g. line 879), clicking Edit or Super Editor, cancelling, scrolling again, and re-entering edit mode.
