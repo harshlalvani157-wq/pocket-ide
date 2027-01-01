@@ -123,3 +123,11 @@
 - Replaced `ModelUsageRow` card in `PocketDevApp.kt` with horizontal scrollable `ModelUsagePill` chips (`5h [bar] <value> · <reset>` | `7d [bar] <value> · <reset>` + optional DeepSeek balance pill), removing verbose status text.
 - Updated `buildLocalUsageSnapshot()` in `MainViewModel.kt` with `formatCompactDuration()` (e.g. `4h 59m`, `6d 23h`).
 - `git diff --check` passes. Kept local only until user says `"push"` or `"build"`.
+- Later pushed as `a44f9f1` (`onlineDebug` run `53116758746`).
+
+## 2027-01-01 live Antigravity quota pills (local only)
+- User reported that the pills showed `1 req · 5h 0m` / `1 req · 7d 0h` instead of real live remaining percentage and reset countdown from their Antigravity account (e.g. `39%` left on 5h).
+- `Models.kt`: added `fiveHourPercent: Int? = null` and `weeklyPercent: Int? = null` to `ModelUsageSnapshot`.
+- `MainViewModel.kt`: removed fake rolling-window reset text from `buildLocalUsageSnapshot()`, preserved live quota fields in `recordAgentRequestUsage()`, and updated `refreshModelUsage()` to run `/root/.local/bin/agy usage --json` (fallback `agy usage`, 20s timeout, defensive JSON/text parsers matching Gemini vs Claude/GPT family) when Antigravity is installed and signed in. Added privacy-safe `agy_usage_cmd`, `agy_usage_parsed`, and `agy_usage_unavailable` logs.
+- `PocketDevApp.kt`: updated `ChatModelBottomSheet` to refresh live Antigravity usage when opened without cached live percentages (via separate `onRefreshUsage` callback so it does not re-sync the model list) and updated `ModelUsagePill` to remove `"$used req"`, display real `"<pct>%"` + proportional bar + `"· <reset>"`, or `"..."` (loading) / `"--%"` (unavailable) with no fake timer.
+- `git diff --check` passes. Local only until user says `"push"` or `"build"`.

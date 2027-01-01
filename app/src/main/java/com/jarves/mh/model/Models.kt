@@ -178,9 +178,11 @@ data class ProjectCategory(
 data class ModelUsageSnapshot(
     val fiveHourUsed: Int = 0,
     val fiveHourLimit: Int? = null,
+    val fiveHourPercent: Int? = null,
     val fiveHourResetText: String? = null,
     val weeklyUsed: Int = 0,
     val weeklyLimit: Int? = null,
+    val weeklyPercent: Int? = null,
     val weeklyResetText: String? = null,
     val balanceText: String? = null,
     val statusNote: String? = null,

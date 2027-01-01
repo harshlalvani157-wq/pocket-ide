@@ -8691,6 +8691,7 @@ private fun ChatTab(
                 onRefreshAntigravityModels()
                 onRefreshModelUsage()
             },
+            onRefreshUsage = onRefreshModelUsage,
             onProviderModel = onSetProviderModel,
             onAntigravityModel = onSetAntigravityModel,
             onEffort = onSetAntigravityEffort,
@@ -8713,11 +8714,21 @@ private fun ChatModelBottomSheet(
     usageLoading: Boolean = false,
     onDismiss: () -> Unit,
     onRefresh: () -> Unit,
+    onRefreshUsage: () -> Unit = onRefresh,
     onProviderModel: (String) -> Unit,
     onAntigravityModel: (String) -> Unit,
     onEffort: (String) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    LaunchedEffect(agentKind) {
+        if (agentKind == AgentKind.ANTIGRAVITY &&
+            !usageLoading &&
+            modelUsage?.fiveHourPercent == null &&
+            modelUsage?.weeklyPercent == null
+        ) {
+            onRefreshUsage()
+        }
+    }
     val models = if (agentKind == AgentKind.ANTIGRAVITY) {
         antigravityModels.ifEmpty {
             listOf("gemini-3.8-flash-high", "gemini-3.8-flash-medium", "gemini-3.8-flash-low", "claude-sonnet-4-6")
@@ -8739,7 +8750,7 @@ private fun ChatModelBottomSheet(
                     else Icon(Icons.Default.Refresh, stringResource(R.string.chat_refresh_models))
                 }
             }
-            if (modelUsage != null) {
+            if (modelUsage != null || usageLoading || agentKind == AgentKind.ANTIGRAVITY) {
                 Spacer(Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -8748,17 +8759,21 @@ private fun ChatModelBottomSheet(
                 ) {
                     ModelUsagePill(
                         windowLabel = "5h",
-                        used = modelUsage.fiveHourUsed,
-                        limit = modelUsage.fiveHourLimit,
-                        resetText = modelUsage.fiveHourResetText,
+                        percent = modelUsage?.fiveHourPercent,
+                        used = modelUsage?.fiveHourUsed ?: 0,
+                        limit = modelUsage?.fiveHourLimit,
+                        resetText = modelUsage?.fiveHourResetText,
+                        loading = usageLoading,
                     )
                     ModelUsagePill(
                         windowLabel = "7d",
-                        used = modelUsage.weeklyUsed,
-                        limit = modelUsage.weeklyLimit,
-                        resetText = modelUsage.weeklyResetText,
+                        percent = modelUsage?.weeklyPercent,
+                        used = modelUsage?.weeklyUsed ?: 0,
+                        limit = modelUsage?.weeklyLimit,
+                        resetText = modelUsage?.weeklyResetText,
+                        loading = usageLoading,
                     )
-                    modelUsage.balanceText?.let { balance ->
+                    modelUsage?.balanceText?.let { balance ->
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
@@ -8825,26 +8840,28 @@ private fun ChatModelBottomSheet(
 @Composable
 private fun ModelUsagePill(
     windowLabel: String,
-    used: Int,
-    limit: Int?,
-    resetText: String?,
+    percent: Int?,
+    used: Int = 0,
+    limit: Int? = null,
+    resetText: String? = null,
+    loading: Boolean = false,
 ) {
-    val hasLimit = limit != null && limit > 0
-    val remainingFraction = if (hasLimit) {
-        ((limit!! - used).toFloat() / limit.toFloat()).coerceIn(0f, 1f)
-    } else {
-        1f
+    val resolvedPercent = when {
+        percent != null -> percent.coerceIn(0, 100)
+        limit != null && limit > 0 -> (((limit - used).toFloat() / limit.toFloat()).coerceIn(0f, 1f) * 100f).roundToInt()
+        else -> null
     }
+    val remainingFraction = (resolvedPercent?.toFloat()?.div(100f) ?: 0f).coerceIn(0f, 1f)
     val barColor = when {
-        !hasLimit -> PocketGreen
-        remainingFraction > 0.35f -> PocketGreen
-        remainingFraction > 0.15f -> PocketOrange
+        resolvedPercent == null -> MaterialTheme.colorScheme.onSurfaceVariant
+        resolvedPercent > 35 -> PocketGreen
+        resolvedPercent > 15 -> PocketOrange
         else -> MaterialTheme.colorScheme.error
     }
-    val valueText = if (hasLimit) {
-        "${(remainingFraction * 100f).roundToInt()}%"
-    } else {
-        "$used req"
+    val valueText = when {
+        resolvedPercent != null -> "$resolvedPercent%"
+        loading -> "..."
+        else -> "--%"
     }
     Surface(
         shape = RoundedCornerShape(10.dp),
@@ -8887,7 +8904,7 @@ private fun ModelUsagePill(
                 maxLines = 1,
                 softWrap = false,
             )
-            if (!resetText.isNullOrBlank()) {
+            if (resolvedPercent != null && !resetText.isNullOrBlank()) {
                 Text(
                     "· $resetText",
                     fontSize = 12.sp,

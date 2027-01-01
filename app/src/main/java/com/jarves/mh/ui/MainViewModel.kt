@@ -3053,18 +3053,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     ): ModelUsageSnapshot {
         val now = System.currentTimeMillis()
         val fiveHoursMs = 5L * 60L * 60L * 1000L
-        val sevenDaysMs = 7L * 24L * 60L * 60L * 1000L
         val timestamps = preferences.loadAgentUsageTimestamps(agent, now)
         val fiveHourTimestamps = timestamps.filter { it >= now - fiveHoursMs }
-        val fiveHourResetMs = fiveHourTimestamps.minOrNull()?.let { (it + fiveHoursMs - now).coerceAtLeast(0L) }
-        val weeklyResetMs = timestamps.minOrNull()?.let { (it + sevenDaysMs - now).coerceAtLeast(0L) }
         return ModelUsageSnapshot(
             fiveHourUsed = fiveHourTimestamps.size,
             fiveHourLimit = null,
-            fiveHourResetText = formatCompactDuration(fiveHourResetMs ?: fiveHoursMs),
+            fiveHourPercent = null,
+            fiveHourResetText = null,
             weeklyUsed = timestamps.size,
             weeklyLimit = null,
-            weeklyResetText = formatCompactDuration(weeklyResetMs ?: sevenDaysMs),
+            weeklyPercent = null,
+            weeklyResetText = null,
             balanceText = balanceText,
             statusNote = statusNote,
             updatedAtMillis = now,
@@ -3085,10 +3084,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun recordAgentRequestUsage(agent: AgentKind) {
         preferences.recordAgentUsageEvent(agent)
-        val updated = buildLocalUsageSnapshot(
-            agent = agent,
-            balanceText = _state.value.modelUsageByAgent[agent]?.balanceText,
-            statusNote = _state.value.modelUsageByAgent[agent]?.statusNote,
+        val existing = _state.value.modelUsageByAgent[agent]
+        val now = System.currentTimeMillis()
+        val fiveHoursMs = 5L * 60L * 60L * 1000L
+        val timestamps = preferences.loadAgentUsageTimestamps(agent, now)
+        val fiveHourCount = timestamps.count { it >= now - fiveHoursMs }
+        val updated = (existing ?: buildLocalUsageSnapshot(agent)).copy(
+            fiveHourUsed = fiveHourCount,
+            weeklyUsed = timestamps.size,
         )
         _state.update { current ->
             current.copy(modelUsageByAgent = current.modelUsageByAgent + (agent to updated))
@@ -3099,23 +3102,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (_state.value.modelUsageLoading) return
         _state.update { it.copy(modelUsageLoading = true) }
         viewModelScope.launch(Dispatchers.IO) {
-            val currentProvider = _state.value.provider
-            val isDeepSeek = currentProvider.kind == ProviderKind.DEEPSEEK ||
-                currentProvider.baseUrl.contains("deepseek.com", ignoreCase = true)
-            var balanceText: String? = null
-            var statusNote: String? = null
-            if (isDeepSeek) {
-                val apiKey = runCatching { vault.get(currentProvider.kind.name).orEmpty().trim() }.getOrDefault("")
-                if (apiKey.isNotBlank()) {
-                    balanceText = fetchDeepSeekBalance(apiKey)
-                    if (balanceText != null) statusNote = "DeepSeek balance synced"
+            val currentState = _state.value
+            val currentProvider = currentState.provider
+            val snapshot = when {
+                agent == AgentKind.ANTIGRAVITY &&
+                    installer.isAgentInstalled(AgentKind.ANTIGRAVITY) &&
+                    currentState.antigravityAuth.status == AntigravityAuthStatus.SIGNED_IN -> {
+                    fetchAntigravityLiveUsage(currentState.antigravityModel)
+                        ?: buildLocalUsageSnapshot(agent, statusNote = "Live quota unavailable")
                 }
+                currentProvider.kind == ProviderKind.DEEPSEEK ||
+                    currentProvider.baseUrl.contains("deepseek.com", ignoreCase = true) -> {
+                    val apiKey = runCatching { vault.get(currentProvider.kind.name).orEmpty().trim() }.getOrDefault("")
+                    val balanceText = if (apiKey.isNotBlank()) fetchDeepSeekBalance(apiKey) else null
+                    buildLocalUsageSnapshot(
+                        agent = agent,
+                        balanceText = balanceText,
+                        statusNote = if (balanceText != null) "DeepSeek balance synced" else null,
+                    )
+                }
+                else -> buildLocalUsageSnapshot(agent)
             }
-            val snapshot = buildLocalUsageSnapshot(
-                agent = agent,
-                balanceText = balanceText,
-                statusNote = statusNote,
-            )
             withContext(Dispatchers.Main) {
                 _state.update { current ->
                     current.copy(
@@ -3125,6 +3132,259 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+    }
+
+    private suspend fun fetchAntigravityLiveUsage(selectedModel: String): ModelUsageSnapshot? {
+        val attempts = listOf(
+            listOf(com.jarves.mh.runtime.RuntimeInstaller.AGY_GUEST_PATH, "usage", "--json"),
+            listOf(com.jarves.mh.runtime.RuntimeInstaller.AGY_GUEST_PATH, "usage"),
+        )
+        for (command in attempts) {
+            val output = runAntigravityUtilityCommand(command) ?: continue
+            val parsed = parseAntigravityUsageOutput(
+                rawOutput = output,
+                preferredModel = selectedModel,
+                nowMillis = System.currentTimeMillis(),
+            )
+            if (parsed != null) {
+                AppLogger.info(
+                    "usage",
+                    "agy_usage_parsed mode=${if ("--json" in command) "json" else "text"} five_h=${parsed.fiveHourPercent} weekly=${parsed.weeklyPercent}",
+                )
+                return parsed
+            }
+        }
+        AppLogger.info("usage", "agy_usage_unavailable")
+        return null
+    }
+
+    private suspend fun runAntigravityUtilityCommand(command: List<String>): String? = runCatching {
+        val runtime = installer.installedRuntime()
+        val workspace = File(getApplication<Application>().filesDir, "workspaces/antigravity-usage").apply { mkdirs() }
+        val outputFile = File(getApplication<Application>().cacheDir, "antigravity-usage-${System.nanoTime()}.log")
+        val process = installer.process(
+            runtime.proot,
+            runtime.rootfs,
+            workspace,
+            emptyMap(),
+            command,
+            guestWorkspacePath = "/workspace/antigravity-usage",
+            emulateHardLinks = false,
+            outputFile = outputFile,
+        )
+        try {
+            val finished = withTimeoutOrNull(20_000L) {
+                while (process.isAlive) delay(50)
+                true
+            } ?: false
+            val output = outputFile.readTailText(MAX_PROCESS_OUTPUT_BYTES)
+            if (!finished) return@runCatching null
+            val exit = process.waitFor()
+            val clean = sanitizeTerminalOutput(output).trim()
+            AppLogger.debug("usage", "agy_usage_cmd exit=$exit bytes=${clean.length}")
+            if (exit == 0 && clean.isNotEmpty()) clean else null
+        } finally {
+            if (process.isAlive) process.destroyForcibly()
+            outputFile.delete()
+        }
+    }.getOrNull()
+
+    private fun parseAntigravityUsageOutput(
+        rawOutput: String,
+        preferredModel: String,
+        nowMillis: Long,
+    ): ModelUsageSnapshot? {
+        val preferClaude = preferredModel.contains("claude", ignoreCase = true) ||
+            preferredModel.contains("anthropic", ignoreCase = true) ||
+            preferredModel.contains("gpt", ignoreCase = true)
+        val parsedJson = parseAntigravityUsageJson(rawOutput, preferClaude, nowMillis)
+        if (parsedJson != null) return parsedJson
+        return parseAntigravityUsageText(rawOutput, preferClaude)
+    }
+
+    private fun parseAntigravityUsageJson(
+        rawOutput: String,
+        preferClaude: Boolean,
+        nowMillis: Long,
+    ): ModelUsageSnapshot? {
+        val jsonStart = rawOutput.indexOfFirst { it == '{' || it == '[' }
+        if (jsonStart < 0) return null
+        val jsonText = rawOutput.substring(jsonStart).trim()
+        val candidates = mutableListOf<UsageBucketCandidate>()
+        runCatching {
+            val trimmed = jsonText.trim()
+            if (trimmed.startsWith("{")) {
+                collectUsageBuckets(org.json.JSONObject(trimmed), "", candidates, nowMillis)
+            } else {
+                collectUsageBuckets(org.json.JSONArray(trimmed), "", candidates, nowMillis)
+            }
+        }.onFailure { return null }
+        if (candidates.isEmpty()) return null
+        fun pick(window: String): UsageBucketCandidate? {
+            val matching = candidates.filter { it.window == window }
+            if (matching.isEmpty()) return null
+            val familyMatch = matching.firstOrNull { bucket ->
+                if (preferClaude) bucket.isOtherFamily else !bucket.isOtherFamily
+            }
+            return familyMatch ?: matching.first()
+        }
+        val fiveHour = pick("5h")
+        val weekly = pick("7d")
+        if (fiveHour == null && weekly == null) return null
+        return ModelUsageSnapshot(
+            fiveHourPercent = fiveHour?.percentRemaining,
+            fiveHourResetText = fiveHour?.resetText,
+            weeklyPercent = weekly?.percentRemaining,
+            weeklyResetText = weekly?.resetText,
+            updatedAtMillis = nowMillis,
+        )
+    }
+
+    private data class UsageBucketCandidate(
+        val window: String,
+        val isOtherFamily: Boolean,
+        val percentRemaining: Int,
+        val resetText: String?,
+    )
+
+    private fun collectUsageBuckets(
+        node: Any?,
+        contextPath: String,
+        out: MutableList<UsageBucketCandidate>,
+        nowMillis: Long,
+    ) {
+        when (node) {
+            is org.json.JSONObject -> {
+                val hint = buildString {
+                    append(contextPath).append(' ')
+                    listOf("window", "period", "type", "name", "id", "label", "group", "family", "model", "model_group", "bucket", "limit_type").forEach { key ->
+                        if (node.has(key)) append(node.optString(key)).append(' ')
+                    }
+                }.lowercase(java.util.Locale.US)
+                val percent = extractRemainingPercent(node)
+                val window = detectUsageWindow(hint)
+                if (percent != null && window != null) {
+                    val isOther = hint.contains("claude") || hint.contains("anthropic") || hint.contains("gpt") || hint.contains("other") || hint.contains("sonnet") || hint.contains("opus")
+                    out += UsageBucketCandidate(
+                        window = window,
+                        isOtherFamily = isOther,
+                        percentRemaining = percent,
+                        resetText = extractResetText(node, nowMillis),
+                    )
+                }
+                val keys = node.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val child = node.opt(key)
+                    if (child is org.json.JSONObject || child is org.json.JSONArray) {
+                        collectUsageBuckets(child, "$contextPath $key", out, nowMillis)
+                    }
+                }
+            }
+            is org.json.JSONArray -> {
+                for (i in 0 until node.length()) {
+                    collectUsageBuckets(node.opt(i), contextPath, out, nowMillis)
+                }
+            }
+        }
+    }
+
+    private fun detectUsageWindow(hint: String): String? = when {
+        hint.contains("5h") || hint.contains("5-hour") || hint.contains("5 hour") || hint.contains("five_hour") || hint.contains("fivehour") || hint.contains("session") -> "5h"
+        hint.contains("7d") || hint.contains("7-day") || hint.contains("7 day") || hint.contains("week") || hint.contains("weekly") -> "7d"
+        else -> null
+    }
+
+    private fun extractRemainingPercent(obj: org.json.JSONObject): Int? {
+        val directPctKeys = listOf("remaining_percent", "remainingPercent", "remaining_pct", "remainingPct", "percent_remaining", "pct_remaining", "available_percent")
+        for (key in directPctKeys) {
+            if (obj.has(key) && !obj.isNull(key)) {
+                val raw = obj.optDouble(key, Double.NaN)
+                if (!raw.isNaN()) {
+                    val pct = if (raw in 0.0..1.0 && !key.contains("pct", ignoreCase = true) && raw != 0.0) raw * 100.0 else raw
+                    return kotlin.math.round(pct).toInt().coerceIn(0, 100)
+                }
+            }
+        }
+        val fractionKeys = listOf("remaining_fraction", "remainingFraction", "fraction_remaining")
+        for (key in fractionKeys) {
+            if (obj.has(key) && !obj.isNull(key)) {
+                val raw = obj.optDouble(key, Double.NaN)
+                if (!raw.isNaN()) {
+                    return kotlin.math.round(raw * 100.0).toInt().coerceIn(0, 100)
+                }
+            }
+        }
+        val usedPctKeys = listOf("used_percent", "usedPercent", "percent_used")
+        for (key in usedPctKeys) {
+            if (obj.has(key) && !obj.isNull(key)) {
+                val raw = obj.optDouble(key, Double.NaN)
+                if (!raw.isNaN()) {
+                    val used = if (raw in 0.0..1.0 && raw != 0.0) raw * 100.0 else raw
+                    return (100 - kotlin.math.round(used).toInt()).coerceIn(0, 100)
+                }
+            }
+        }
+        val remaining = obj.optDouble("remaining", Double.NaN)
+        val limit = obj.optDouble("limit", Double.NaN)
+        if (!remaining.isNaN() && !limit.isNaN() && limit > 0.0) {
+            return kotlin.math.round((remaining / limit) * 100.0).toInt().coerceIn(0, 100)
+        }
+        return null
+    }
+
+    private fun extractResetText(obj: org.json.JSONObject, nowMillis: Long): String? {
+        val secKeys = listOf("reset_in_seconds", "resetInSeconds", "resets_in_seconds", "remaining_seconds")
+        for (key in secKeys) {
+            if (obj.has(key) && !obj.isNull(key)) {
+                val sec = obj.optLong(key, -1L)
+                if (sec >= 0L) return formatCompactDuration(sec * 1000L)
+            }
+        }
+        val timeKeys = listOf("reset_time", "resetTime", "resets_at", "resetsAt", "reset_at", "resetAt", "next_reset")
+        for (key in timeKeys) {
+            val raw = obj.optString(key).trim()
+            if (raw.isNotEmpty() && raw != "null") {
+                val resetMs = runCatching { java.time.Instant.parse(raw).toEpochMilli() }.getOrNull()
+                if (resetMs != null) {
+                    return formatCompactDuration((resetMs - nowMillis).coerceAtLeast(0L))
+                }
+            }
+        }
+        return null
+    }
+
+    private fun parseAntigravityUsageText(rawOutput: String, preferClaude: Boolean): ModelUsageSnapshot? {
+        val percentRegex = Regex("(\\d{1,3}(?:\\.\\d+)?)\\s*%")
+        val durationRegex = Regex("(\\d+d\\s*\\d+h|\\d+h\\s*\\d+m|\\d+m)", RegexOption.IGNORE_CASE)
+        var fiveHour: UsageBucketCandidate? = null
+        var weekly: UsageBucketCandidate? = null
+        var currentFamilyOther = false
+        rawOutput.lineSequence().forEach { line ->
+            val lower = line.lowercase(java.util.Locale.US)
+            if (lower.contains("claude") || lower.contains("anthropic") || lower.contains("gpt") || lower.contains("sonnet") || lower.contains("opus")) {
+                currentFamilyOther = true
+            } else if (lower.contains("gemini")) {
+                currentFamilyOther = false
+            }
+            val pctMatch = percentRegex.find(line) ?: return@forEach
+            val pct = pctMatch.groupValues[1].toDoubleOrNull()?.let { kotlin.math.round(it).toInt().coerceIn(0, 100) } ?: return@forEach
+            val reset = durationRegex.find(line)?.groupValues?.get(1)?.replace(Regex("\\s+"), " ")
+            val window = detectUsageWindow(lower) ?: return@forEach
+            val candidate = UsageBucketCandidate(window, currentFamilyOther, pct, reset)
+            when (window) {
+                "5h" -> if (fiveHour == null || candidate.isOtherFamily == preferClaude) fiveHour = candidate
+                "7d" -> if (weekly == null || candidate.isOtherFamily == preferClaude) weekly = candidate
+            }
+        }
+        if (fiveHour == null && weekly == null) return null
+        return ModelUsageSnapshot(
+            fiveHourPercent = fiveHour?.percentRemaining,
+            fiveHourResetText = fiveHour?.resetText,
+            weeklyPercent = weekly?.percentRemaining,
+            weeklyResetText = weekly?.resetText,
+            updatedAtMillis = System.currentTimeMillis(),
+        )
     }
 
     private fun fetchDeepSeekBalance(apiKey: String): String? = runCatching {

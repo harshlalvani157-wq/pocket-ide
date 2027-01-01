@@ -84,7 +84,7 @@ Store editor viewport state by opened-file path, not by the currently active com
 
 ## Projects customization, usage limits, cold-start sync & nav drag decisions (2027-01-01)
 - Store `categoryIds`, `customColorHex`, and `customLogoPath` directly on `Project` with safe defaults in `AppPreferences` JSON serialization so existing projects stay backward-compatible; store logos downscaled (max 256×256 PNG) in app-private `files/project-logos/<projectId>.png` and delete on project removal.
-- Use honest usage data in `ChatModelBottomSheet`: persist bounded 7-day rolling request timestamps per agent for 5-hour/weekly counts, query DeepSeek balance when configured, and never invent fake provider quota limits.
+- Fetch live Antigravity 5h/7d remaining percentages and reset countdowns via `/root/.local/bin/agy usage --json` (fallback `agy usage`) when installed and signed in, matching the selected model family (Gemini vs Claude/GPT). Query DeepSeek balance when configured. Never display local `req` counts as quota limits or invent fake reset timers; when live quota is unavailable, show `--%` (or `...` while loading) with no reset countdown.
 - Guard automatic model sync with a process-scoped `@Volatile var startupModelSyncDone` so returning from Android recents does not re-sync; only a fresh process launch triggers silent sync.
 - Make `cancelFileEdit()` exit `editing` on ALL open files while keeping every file open in `openedFiles` (only the active file discards its draft).
 - Replace `detectDragGesturesAfterLongPress` with `detectHorizontalDragGestures` in `PocketAnimatedNavigationBar` so both root and in-project bottom navigation bars glide immediately on drag.
