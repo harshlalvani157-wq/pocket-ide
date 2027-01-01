@@ -716,10 +716,11 @@ internal fun antigravityCommand(model: String, effort: String, conversationId: S
  * model selection.
  */
 private fun MutableList<String>.addAntigravitySelection(model: String, effort: String) {
+    val normalizedEffort = effort.trim().lowercase()
     if (model.isNotBlank()) {
         addAll(listOf("--model", model))
-    } else if (effort in setOf("low", "medium", "high")) {
-        addAll(listOf("--effort", effort))
+    } else if (normalizedEffort.matches(Regex("^[a-z][a-z0-9_-]{0,20}$"))) {
+        addAll(listOf("--effort", normalizedEffort))
     }
 }
 

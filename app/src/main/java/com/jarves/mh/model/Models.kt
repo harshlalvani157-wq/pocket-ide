@@ -189,6 +189,112 @@ data class ModelUsageSnapshot(
     val updatedAtMillis: Long = System.currentTimeMillis(),
 )
 
+data class AntigravityModelGroup(
+    val baseId: String,
+    val efforts: List<String>,
+    val modelIdByEffort: Map<String, String>,
+    val fallbackModelId: String,
+) {
+    fun resolveModelId(preferredEffort: String): String =
+        modelIdByEffort[preferredEffort.lowercase(java.util.Locale.US)] ?: fallbackModelId
+}
+
+private val ANTIGRAVITY_EFFORT_ORDER = listOf(
+    "none",
+    "minimal",
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "extra",
+    "max",
+    "ultra",
+)
+
+private val ANTIGRAVITY_KNOWN_EFFORT_SET = ANTIGRAVITY_EFFORT_ORDER.toSet()
+
+private val ANTIGRAVITY_MODEL_SUFFIX = Regex("^(.+)-([a-z][a-z0-9_]*)$")
+
+private fun effortSortRank(effort: String): Int {
+    val idx = ANTIGRAVITY_EFFORT_ORDER.indexOf(effort)
+    return if (idx >= 0) idx else Int.MAX_VALUE
+}
+
+fun antigravityEffortLabel(effort: String): String = when (effort.lowercase(java.util.Locale.US)) {
+    "xhigh" -> "X-High"
+    else -> effort.replaceFirstChar { if (it.isLowerCase()) it.titlecase(java.util.Locale.US) else it.toString() }
+}
+
+fun antigravityEffortFromModel(model: String): String? {
+    val match = ANTIGRAVITY_MODEL_SUFFIX.matchEntire(model.trim()) ?: return null
+    val suffix = match.groupValues[2].lowercase(java.util.Locale.US)
+    return suffix.takeIf { it in ANTIGRAVITY_KNOWN_EFFORT_SET }
+}
+
+fun antigravityModelWithEffort(model: String, effort: String, availableModels: List<String> = emptyList()): String? {
+    val normalizedEffort = effort.trim().lowercase(java.util.Locale.US)
+    if (normalizedEffort.isBlank()) return null
+    val trimmed = model.trim()
+    if (trimmed.isBlank()) return null
+    if (availableModels.isNotEmpty()) {
+        val group = groupAntigravityModels(availableModels).firstOrNull {
+            trimmed == it.baseId || trimmed == it.fallbackModelId || trimmed in it.modelIdByEffort.values
+        }
+        if (group != null) return group.modelIdByEffort[normalizedEffort]
+    }
+    val match = ANTIGRAVITY_MODEL_SUFFIX.matchEntire(trimmed) ?: return null
+    val suffix = match.groupValues[2].lowercase(java.util.Locale.US)
+    if (suffix !in ANTIGRAVITY_KNOWN_EFFORT_SET) return null
+    return "${match.groupValues[1]}-$normalizedEffort"
+}
+
+fun groupAntigravityModels(models: List<String>): List<AntigravityModelGroup> {
+    val distinctModels = models.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    if (distinctModels.isEmpty()) return emptyList()
+
+    val prefixesWithKnownEffort = distinctModels.mapNotNull { model ->
+        val match = ANTIGRAVITY_MODEL_SUFFIX.matchEntire(model) ?: return@mapNotNull null
+        val suffix = match.groupValues[2].lowercase(java.util.Locale.US)
+        if (suffix in ANTIGRAVITY_KNOWN_EFFORT_SET) match.groupValues[1] else null
+    }.toSet()
+
+    val grouped = LinkedHashMap<String, MutableList<Pair<String?, String>>>()
+    distinctModels.forEach { model ->
+        val match = ANTIGRAVITY_MODEL_SUFFIX.matchEntire(model)
+        val prefix = match?.groupValues?.get(1)
+        val suffix = match?.groupValues?.get(2)?.lowercase(java.util.Locale.US)
+        val isEffortVariant = prefix != null && suffix != null && (
+            suffix in ANTIGRAVITY_KNOWN_EFFORT_SET ||
+                (prefix in prefixesWithKnownEffort && suffix.all { it.isLetter() } && suffix.length <= 12)
+            )
+        if (isEffortVariant && prefix != null && suffix != null) {
+            grouped.getOrPut(prefix) { mutableListOf() }.add(suffix to model)
+        } else {
+            grouped.getOrPut(model) { mutableListOf() }.add(null to model)
+        }
+    }
+
+    return grouped.entries.map { (baseId, entries) ->
+        val modelIdByEffort = linkedMapOf<String, String>()
+        entries.forEach { (effort, rawId) ->
+            if (effort != null) modelIdByEffort[effort] = rawId
+        }
+        val sortedEfforts = modelIdByEffort.keys.sortedWith(
+            compareBy<String>({ effortSortRank(it) }, { it }),
+        )
+        val fallback = modelIdByEffort["high"]
+            ?: modelIdByEffort["medium"]
+            ?: sortedEfforts.lastOrNull()?.let { modelIdByEffort[it] }
+            ?: entries.first().second
+        AntigravityModelGroup(
+            baseId = baseId,
+            efforts = sortedEfforts,
+            modelIdByEffort = modelIdByEffort,
+            fallbackModelId = fallback,
+        )
+    }
+}
+
 data class Project(
     val id: String = UUID.randomUUID().toString(),
     val name: String,

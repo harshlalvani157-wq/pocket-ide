@@ -272,6 +272,8 @@ import com.jarves.mh.model.providersForAgent
 import com.jarves.mh.model.ToolRequest
 import com.jarves.mh.model.WorkspaceEntry
 import com.jarves.mh.model.projectSlug
+import com.jarves.mh.model.antigravityEffortLabel
+import com.jarves.mh.model.groupAntigravityModels
 import com.jarves.mh.runtime.RuntimeExecutionService
 import com.jarves.mh.runtime.RuntimeSetupService
 import com.jarves.mh.runtime.supportsArm64Runtime
@@ -8803,32 +8805,86 @@ private fun ChatModelBottomSheet(
                 Spacer(Modifier.height(10.dp))
             }
             if (agentKind == AgentKind.ANTIGRAVITY) {
-                Text(stringResource(R.string.chat_effort), fontWeight = FontWeight.SemiBold)
-                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("low", "medium", "high").forEach { effort ->
-                        FilterChip(
-                            selected = selectedEffort == effort,
-                            onClick = { onEffort(effort) },
-                            label = { Text(effort.replaceFirstChar { it.uppercase() }) },
-                        )
+                val modelGroups = remember(models) { groupAntigravityModels(models) }
+                val activeGroup = modelGroups.firstOrNull { group ->
+                    selectedAntigravityModel == group.baseId ||
+                        selectedAntigravityModel == group.fallbackModelId ||
+                        selectedAntigravityModel in group.modelIdByEffort.values
+                } ?: modelGroups.firstOrNull()
+                val availableEfforts = activeGroup?.efforts.orEmpty()
+                if (availableEfforts.isNotEmpty()) {
+                    Text(stringResource(R.string.chat_effort), fontWeight = FontWeight.SemiBold)
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        availableEfforts.forEach { effort ->
+                            val isSelected = selectedEffort.equals(effort, ignoreCase = true) ||
+                                activeGroup?.modelIdByEffort?.get(effort) == selectedAntigravityModel
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { onEffort(effort) },
+                                label = { Text(antigravityEffortLabel(effort)) },
+                            )
+                        }
                     }
                 }
-            }
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(models.distinct(), key = { it }) { model ->
-                    val selected = if (agentKind == AgentKind.ANTIGRAVITY) model == selectedAntigravityModel else model == providerModel
-                    Surface(
-                        Modifier.fillMaxWidth().clickable {
-                            if (agentKind == AgentKind.ANTIGRAVITY) onAntigravityModel(model) else onProviderModel(model)
-                            onDismiss()
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
-                    ) {
-                        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(model, Modifier.weight(1f), fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
-                            if (selected) Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
+                LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(modelGroups, key = { it.baseId }) { group ->
+                        val selected = selectedAntigravityModel == group.baseId ||
+                            selectedAntigravityModel == group.fallbackModelId ||
+                            selectedAntigravityModel in group.modelIdByEffort.values
+                        val targetModelId = group.resolveModelId(selectedEffort)
+                        val effortSummary = if (group.efforts.isNotEmpty()) {
+                            group.efforts.joinToString(" · ") { antigravityEffortLabel(it) }
+                        } else {
+                            null
+                        }
+                        Surface(
+                            Modifier.fillMaxWidth().clickable {
+                                onAntigravityModel(targetModelId)
+                                onDismiss()
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                            border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+                        ) {
+                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(group.baseId, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+                                    if (effortSummary != null) {
+                                        Text(
+                                            effortSummary,
+                                            fontSize = 11.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                if (selected) Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(models.distinct(), key = { it }) { model ->
+                        val selected = model == providerModel
+                        Surface(
+                            Modifier.fillMaxWidth().clickable {
+                                onProviderModel(model)
+                                onDismiss()
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                            border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+                        ) {
+                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(model, Modifier.weight(1f), fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+                                if (selected) Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
+                            }
                         }
                     }
                 }

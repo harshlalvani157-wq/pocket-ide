@@ -131,3 +131,12 @@
 - `MainViewModel.kt`: removed fake rolling-window reset text from `buildLocalUsageSnapshot()`, preserved live quota fields in `recordAgentRequestUsage()`, and updated `refreshModelUsage()` to run `/root/.local/bin/agy usage --json` (fallback `agy usage`, 20s timeout, defensive JSON/text parsers matching Gemini vs Claude/GPT family) when Antigravity is installed and signed in. Added privacy-safe `agy_usage_cmd`, `agy_usage_parsed`, and `agy_usage_unavailable` logs.
 - `PocketDevApp.kt`: updated `ChatModelBottomSheet` to refresh live Antigravity usage when opened without cached live percentages (via separate `onRefreshUsage` callback so it does not re-sync the model list) and updated `ModelUsagePill` to remove `"$used req"`, display real `"<pct>%"` + proportional bar + `"· <reset>"`, or `"..."` (loading) / `"--%"` (unavailable) with no fake timer.
 - `git diff --check` passes. Local only until user says `"push"` or `"build"`.
+- User authorized push and action; pushed to `main` as `12364be` (`onlineDebug` run `53118812615`).
+
+## 2027-01-01 dynamic Antigravity model grouping & live thinking levels
+- User requested that the Antigravity model selector stop hardcoding `Low`/`Medium`/`High` and stop listing duplicate variants: group available models by base family (e.g. `helium` and `hydrogen` as 2 rows) and derive available thinking-level chips live from `agy models` so new levels like `Max` appear automatically.
+- `Models.kt`: added `AntigravityModelGroup`, `groupAntigravityModels()`, `antigravityEffortFromModel()`, `antigravityModelWithEffort()`, and `antigravityEffortLabel()` (supports `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `extra`, `max`, `ultra`, plus unknown single-word suffixes sharing a prefix with known effort variants).
+- `MainViewModel.kt`: replaced hardcoded `low|medium|high` regex/set checks with the shared dynamic helpers in `setAntigravityEffort()` and `refreshAntigravityModels()`.
+- `AntigravityRuntimeBridge.kt`: relaxed `addAntigravitySelection()` effort validation to any safe lowercase token when no explicit `--model` is supplied.
+- `PocketDevApp.kt`: updated `ChatModelBottomSheet` to render grouped Antigravity base model cards (with subtitle summary of available levels) and horizontally scrollable live effort chips for the selected model (hidden when a model has no effort variants).
+- Pushing directly to `main` and starting the `onlineDebug` APK build action.

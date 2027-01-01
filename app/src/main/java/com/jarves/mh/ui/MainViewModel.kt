@@ -49,6 +49,10 @@ import com.jarves.mh.model.WorkspaceEntry
 import com.jarves.mh.model.projectSlug
 import com.jarves.mh.model.generateQuickChatIdentity
 import com.jarves.mh.model.providerProtocolForAgent
+import com.jarves.mh.model.antigravityEffortFromModel
+import com.jarves.mh.model.antigravityEffortLabel
+import com.jarves.mh.model.antigravityModelWithEffort
+import com.jarves.mh.model.groupAntigravityModels
 import com.jarves.mh.network.ConnectionValidation
 import com.jarves.mh.network.ModelDiscoveryResult
 import com.jarves.mh.network.ProviderApiClient
@@ -240,16 +244,6 @@ private val ANSI_TERMINAL_SEQUENCE = Regex("\\u001B(?:\\][^\\u0007]*(?:\\u0007|\
 internal fun sanitizeTerminalOutput(text: String): String = text
     .replace(ANSI_TERMINAL_SEQUENCE, "")
     .filter { it == '\n' || it == '\r' || it == '\t' || it.code >= 0x20 }
-
-private val ANTIGRAVITY_MODEL_EFFORT = Regex("^(.*)-(low|medium|high)$")
-
-private fun antigravityEffortFromModel(model: String): String? =
-    ANTIGRAVITY_MODEL_EFFORT.matchEntire(model)?.groupValues?.get(2)
-
-private fun antigravityModelWithEffort(model: String, effort: String): String? {
-    val match = ANTIGRAVITY_MODEL_EFFORT.matchEntire(model) ?: return null
-    return "${match.groupValues[1]}-$effort"
-}
 
 private data class ProjectTerminalSnapshot(
     val lines: List<TerminalOutputLine> = emptyList(),
@@ -2941,31 +2935,45 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setAntigravityEffort(effort: String) {
-        if (effort !in setOf("low", "medium", "high")) return
+        val normalizedEffort = effort.trim().lowercase(java.util.Locale.US)
+        if (normalizedEffort.isBlank()) return
         val current = _state.value
-        val matchingModel = antigravityModelWithEffort(current.antigravityModel, effort)
-            ?.takeIf { candidate -> current.antigravityModels.isEmpty() || candidate in current.antigravityModels }
+        val activeGroup = if (current.antigravityModels.isNotEmpty()) {
+            groupAntigravityModels(current.antigravityModels).firstOrNull { group ->
+                current.antigravityModel == group.baseId ||
+                    current.antigravityModel == group.fallbackModelId ||
+                    current.antigravityModel in group.modelIdByEffort.values
+            }
+        } else {
+            null
+        }
+        val matchingModel = activeGroup?.modelIdByEffort?.get(normalizedEffort)
+            ?: antigravityModelWithEffort(current.antigravityModel, normalizedEffort, current.antigravityModels)
+                ?.takeIf { candidate -> current.antigravityModels.isEmpty() || candidate in current.antigravityModels }
         if (current.antigravityModel.isNotBlank() &&
-            antigravityEffortFromModel(current.antigravityModel) != null &&
+            (activeGroup?.efforts?.isNotEmpty() == true || antigravityEffortFromModel(current.antigravityModel) != null) &&
             matchingModel == null
         ) {
-            _state.update { it.copy(toastMessage = str(
-                R.string.vm_model_no_effort,
-                str(
-                    when (effort) {
-                        "low" -> R.string.vm_effort_low
-                        "medium" -> R.string.vm_effort_medium
-                        else -> R.string.vm_effort_high
-                    },
-                ),
-            )) }
+            _state.update {
+                it.copy(
+                    toastMessage = str(
+                        R.string.vm_model_no_effort,
+                        when (normalizedEffort) {
+                            "low" -> str(R.string.vm_effort_low)
+                            "medium" -> str(R.string.vm_effort_medium)
+                            "high" -> str(R.string.vm_effort_high)
+                            else -> antigravityEffortLabel(normalizedEffort)
+                        },
+                    ),
+                )
+            }
             return
         }
-        preferences.antigravityEffort = effort
+        preferences.antigravityEffort = normalizedEffort
         matchingModel?.let { preferences.antigravityModel = it }
         _state.update {
             it.copy(
-                antigravityEffort = effort,
+                antigravityEffort = normalizedEffort,
                 antigravityModel = matchingModel ?: it.antigravityModel,
             )
         }
@@ -3020,11 +3028,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             val preferred = antigravityModelWithEffort(
                                 current.antigravityModel,
                                 current.antigravityEffort,
+                                models,
                             )?.takeIf(models::contains)
                             val selected = preferred
                                 ?: current.antigravityModel.takeIf(models::contains)
                                 ?: models.first()
-                            val selectedEffort = antigravityEffortFromModel(selected) ?: current.antigravityEffort
+                            val selectedGroup = groupAntigravityModels(models).firstOrNull {
+                                selected in it.modelIdByEffort.values
+                            }
+                            val selectedEffort = selectedGroup?.modelIdByEffort?.entries
+                                ?.firstOrNull { it.value == selected }?.key
+                                ?: antigravityEffortFromModel(selected)
+                                ?: current.antigravityEffort
                             preferences.antigravityModel = selected
                             preferences.antigravityEffort = selectedEffort
                             preferences.antigravityModels = models
