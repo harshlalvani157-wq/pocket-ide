@@ -410,31 +410,32 @@ private fun <T> PocketSectionTransition(
             }
         }
 
-        val currentPos = pagePosition.value
-        val currentVelocity = pagePosition.velocity
-        val span = (toPosition - fromPosition)
-        val hasMotion = outgoingState != null && (kotlin.math.abs(toPosition - currentPos) > 0.001f || kotlin.math.abs(currentVelocity) > 0.01f)
-        val dir = when {
-            span > 0.001f -> 1f
-            span < -0.001f -> -1f
-            else -> if (currentVelocity >= 0f) 1f else -1f
-        }
-        val travelProgress = if (kotlin.math.abs(span) > 0.001f) {
-            ((currentPos - fromPosition) / span)
-        } else {
-            1f
-        }
         val surfaceBg = MaterialTheme.colorScheme.background
-        val speedNorm = (kotlin.math.abs(currentVelocity) / 6f).coerceIn(0f, 1f)
+        val shadowColorsLeft = remember { listOf(Color.Black, Color.Transparent) }
+        val shadowColorsRight = remember { listOf(Color.Transparent, Color.Black) }
 
         Box(modifier = modifier.clipToBounds()) {
             val currentOutgoing = outgoingState
-            if (hasMotion && currentOutgoing != null) {
+            if (currentOutgoing != null) {
                 key(currentOutgoing) {
                     Box(
                         Modifier
                             .fillMaxSize()
                             .graphicsLayer {
+                                val currentPos = pagePosition.value
+                                val currentVelocity = pagePosition.velocity
+                                val span = toPosition - fromPosition
+                                val dir = when {
+                                    span > 0.001f -> 1f
+                                    span < -0.001f -> -1f
+                                    else -> if (currentVelocity >= 0f) 1f else -1f
+                                }
+                                val travelProgress = if (kotlin.math.abs(span) > 0.001f) {
+                                    (currentPos - fromPosition) / span
+                                } else {
+                                    1f
+                                }
+                                val speedNorm = (kotlin.math.abs(currentVelocity) / 6f).coerceIn(0f, 1f)
                                 val clampedOut = travelProgress.coerceIn(0f, 1f)
                                 translationX = -dir * size.width * 0.28f * clampedOut
                                 val outScale = 1f - (0.045f * clampedOut) - (0.012f * speedNorm)
@@ -454,33 +455,59 @@ private fun <T> PocketSectionTransition(
                     Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            if (!hasMotion) return@graphicsLayer
+                            if (outgoingState == null) return@graphicsLayer
+                            val currentPos = pagePosition.value
+                            val currentVelocity = pagePosition.velocity
+                            val span = toPosition - fromPosition
+                            val dir = when {
+                                span > 0.001f -> 1f
+                                span < -0.001f -> -1f
+                                else -> if (currentVelocity >= 0f) 1f else -1f
+                            }
+                            val travelProgress = if (kotlin.math.abs(span) > 0.001f) {
+                                (currentPos - fromPosition) / span
+                            } else {
+                                1f
+                            }
                             // Prevent spring overshoot past resting edge from revealing the old section.
                             val remaining = (1f - travelProgress).coerceAtLeast(0f)
                             translationX = dir * size.width * remaining
                         }
                         .background(surfaceBg)
                         .then(
-                            if (hasMotion) {
+                            if (currentOutgoing != null) {
                                 Modifier.drawWithContent {
                                     drawContent()
+                                    val currentPos = pagePosition.value
+                                    val currentVelocity = pagePosition.velocity
+                                    val span = toPosition - fromPosition
+                                    val dir = when {
+                                        span > 0.001f -> 1f
+                                        span < -0.001f -> -1f
+                                        else -> if (currentVelocity >= 0f) 1f else -1f
+                                    }
+                                    val travelProgress = if (kotlin.math.abs(span) > 0.001f) {
+                                        (currentPos - fromPosition) / span
+                                    } else {
+                                        1f
+                                    }
+                                    val speedNorm = (kotlin.math.abs(currentVelocity) / 6f).coerceIn(0f, 1f)
                                     val clampedIn = travelProgress.coerceIn(0f, 1f)
                                     val shadowAlpha = (0.26f * speedNorm + 0.14f * (1f - clampedIn)).coerceIn(0f, 0.36f)
-                                    val shadowWidth = (18f + 18f * speedNorm).dp.toPx()
-                                    val startX = if (dir >= 0f) 0f else size.width - shadowWidth
-                                    drawRect(
-                                        brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                            colors = if (dir >= 0f) {
-                                                listOf(Color.Black.copy(alpha = shadowAlpha), Color.Transparent)
-                                            } else {
-                                                listOf(Color.Transparent, Color.Black.copy(alpha = shadowAlpha))
-                                            },
-                                            startX = startX,
-                                            endX = startX + shadowWidth,
-                                        ),
-                                        topLeft = androidx.compose.ui.geometry.Offset(startX, 0f),
-                                        size = androidx.compose.ui.geometry.Size(shadowWidth, size.height),
-                                    )
+                                    if (shadowAlpha > 0.004f) {
+                                        val shadowWidth = (18f + 18f * speedNorm).dp.toPx()
+                                        val startX = if (dir >= 0f) 0f else size.width - shadowWidth
+                                        drawRect(
+                                            brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                                colors = if (dir >= 0f) shadowColorsLeft else shadowColorsRight,
+                                                startX = startX,
+                                                endX = startX + shadowWidth,
+                                            ),
+                                            topLeft = androidx.compose.ui.geometry.Offset(startX, 0f),
+                                            size = androidx.compose.ui.geometry.Size(shadowWidth, size.height),
+                                            alpha = shadowAlpha,
+                                        )
+                                    }
                                 }
                             } else {
                                 Modifier
@@ -515,18 +542,19 @@ private fun <T> PocketSectionTransition(
         }
     }
 
-    val p = progress.value
-    val isTransitioning = outgoingState != null && p < 1f
     val accentColor = MaterialTheme.colorScheme.primary
+    val glowColorsLeft = remember(accentColor) { listOf(accentColor, Color.Transparent) }
+    val glowColorsRight = remember(accentColor) { listOf(Color.Transparent, accentColor) }
 
-    Box(modifier = modifier) {
+    Box(modifier = modifier.clipToBounds()) {
         val currentOutgoing = outgoingState
-        if (isTransitioning && currentOutgoing != null) {
+        if (currentOutgoing != null) {
             key(currentOutgoing) {
                 Box(
                     Modifier
                         .fillMaxSize()
                         .graphicsLayer {
+                            val p = progress.value
                             when (effectiveStyle) {
                                 PageTransitionStyle.DEPTH_DECK -> {
                                     cameraDistance = 14f * density
@@ -559,7 +587,8 @@ private fun <T> PocketSectionTransition(
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        if (!isTransitioning) return@graphicsLayer
+                        if (outgoingState == null) return@graphicsLayer
+                        val p = progress.value
                         val inv = 1f - p
                         when (effectiveStyle) {
                             PageTransitionStyle.DEPTH_DECK -> {
@@ -583,24 +612,25 @@ private fun <T> PocketSectionTransition(
                         }
                     }
                     .then(
-                        if (isTransitioning && effectiveStyle == PageTransitionStyle.PARALLAX_SHUTTER) {
+                        if (currentOutgoing != null && effectiveStyle == PageTransitionStyle.PARALLAX_SHUTTER) {
                             Modifier.drawWithContent {
                                 drawContent()
-                                val glowWidth = 28.dp.toPx()
-                                val startX = if (direction >= 0f) 0f else size.width - glowWidth
-                                drawRect(
-                                    brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                        colors = if (direction >= 0f) {
-                                            listOf(accentColor.copy(alpha = 0.28f * (1f - p)), Color.Transparent)
-                                        } else {
-                                            listOf(Color.Transparent, accentColor.copy(alpha = 0.28f * (1f - p)))
-                                        },
-                                        startX = startX,
-                                        endX = startX + glowWidth,
-                                    ),
-                                    topLeft = androidx.compose.ui.geometry.Offset(startX, 0f),
-                                    size = androidx.compose.ui.geometry.Size(glowWidth, size.height),
-                                )
+                                val p = progress.value
+                                val glowAlpha = (0.28f * (1f - p)).coerceIn(0f, 1f)
+                                if (glowAlpha > 0.004f) {
+                                    val glowWidth = 28.dp.toPx()
+                                    val startX = if (direction >= 0f) 0f else size.width - glowWidth
+                                    drawRect(
+                                        brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                            colors = if (direction >= 0f) glowColorsLeft else glowColorsRight,
+                                            startX = startX,
+                                            endX = startX + glowWidth,
+                                        ),
+                                        topLeft = androidx.compose.ui.geometry.Offset(startX, 0f),
+                                        size = androidx.compose.ui.geometry.Size(glowWidth, size.height),
+                                        alpha = glowAlpha,
+                                    )
+                                }
                             }
                         } else {
                             Modifier

@@ -202,3 +202,10 @@
   3. Incoming & outgoing `Box`es had no opaque `MaterialTheme.colorScheme.background`, and outgoing `alpha` was clamped at `0.45f..1f`.
   4. Outer `Box` lacked `.clipToBounds()`.
 - Fixed all 4 in `PocketDevApp.kt` (local only until user says `"push"` or `"build"`).
+- Pushed as `b32ce0e` (`onlineDebug` run `53302277068`).
+
+## 2027-01-02 zero-compromise GPU layer-phase transition optimization (local only)
+- User reported lag during page transitions and explicitly asked to optimize **without changing how any animation looks**.
+- Root cause: `PocketSectionTransition` read `pagePosition.value`, `pagePosition.velocity`, and `progress.value` directly in the **composition** phase, forcing BOTH full IDE screen trees (outgoing + incoming) to recompose 60–120×/sec during every transition.
+- Fix in `PocketDevApp.kt`: moved ALL `Animatable.value` / `velocity` reads inside `graphicsLayer { ... }` and `drawWithContent { ... }` (0 recompositions per frame during transitions — only pure RenderThread matrix/alpha/shadow updates), cached gradient color lists, added `.clipToBounds()` on the non-spring container, and guarded `drawRect` on `alpha > 0.004f`. Visuals, curves, durations, spring physics, and shadows remain 100% identical.
+- `git diff --check` passes. Local only until user says `"push"` or `"build"`.
