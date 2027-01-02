@@ -300,6 +300,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.material.icons.filled.ContentCopy
@@ -423,9 +424,10 @@ private fun <T> PocketSectionTransition(
         } else {
             1f
         }
+        val surfaceBg = MaterialTheme.colorScheme.background
         val speedNorm = (kotlin.math.abs(currentVelocity) / 6f).coerceIn(0f, 1f)
 
-        Box(modifier = modifier) {
+        Box(modifier = modifier.clipToBounds()) {
             val currentOutgoing = outgoingState
             if (hasMotion && currentOutgoing != null) {
                 key(currentOutgoing) {
@@ -433,13 +435,14 @@ private fun <T> PocketSectionTransition(
                         Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                val clampedOut = travelProgress.coerceIn(0f, 1.15f)
+                                val clampedOut = travelProgress.coerceIn(0f, 1f)
                                 translationX = -dir * size.width * 0.28f * clampedOut
                                 val outScale = 1f - (0.045f * clampedOut) - (0.012f * speedNorm)
                                 scaleX = outScale
                                 scaleY = outScale
-                                alpha = (1f - 0.36f * clampedOut).coerceIn(0.45f, 1f)
-                            },
+                                alpha = (1f - clampedOut * 1.15f).coerceIn(0f, 1f)
+                            }
+                            .background(surfaceBg),
                     ) {
                         content(currentOutgoing)
                     }
@@ -452,17 +455,17 @@ private fun <T> PocketSectionTransition(
                         .fillMaxSize()
                         .graphicsLayer {
                             if (!hasMotion) return@graphicsLayer
-                            val remaining = 1f - travelProgress
+                            // Prevent spring overshoot past resting edge from revealing the old section.
+                            val remaining = (1f - travelProgress).coerceAtLeast(0f)
                             translationX = dir * size.width * remaining
-                            val inScale = 1f - (0.022f * speedNorm)
-                            scaleX = inScale
-                            scaleY = inScale
                         }
+                        .background(surfaceBg)
                         .then(
                             if (hasMotion) {
                                 Modifier.drawWithContent {
                                     drawContent()
-                                    val shadowAlpha = (0.26f * speedNorm + 0.14f * (1f - travelProgress.coerceIn(0f, 1f))).coerceIn(0f, 0.36f)
+                                    val clampedIn = travelProgress.coerceIn(0f, 1f)
+                                    val shadowAlpha = (0.26f * speedNorm + 0.14f * (1f - clampedIn)).coerceIn(0f, 0.36f)
                                     val shadowWidth = (18f + 18f * speedNorm).dp.toPx()
                                     val startX = if (dir >= 0f) 0f else size.width - shadowWidth
                                     drawRect(

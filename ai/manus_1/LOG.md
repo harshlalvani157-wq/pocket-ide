@@ -192,3 +192,13 @@
 - `SettingsScreenModern.kt`: displays a `"Live"` badge instead of a fixed ms timer for `SPRING_SLIDE`.
 - `PageTransitionMotionTest.kt`: added lookup, damping ratio, and inverse-square stiffness scaling assertions.
 - Local only until user says `"push"` or `"build"`.
+- Pushed as `87813e1` (`onlineDebug` run `53287124236`).
+
+## 2027-01-02 Physical Spring Slide old-section bleed-through fix (local only)
+- User reported seeing the old section peeking behind the new section when switching project tabs with **Physical Spring Slide** (attached `app.log` confirmed rapid switches `CHAT` → `FILES` → `EDITOR` → `TERMINAL` → `PREVIEW` → `CHAT` → `FILES` → `CHAT` → `EDITOR` → `FILES`).
+- Root causes in `PocketDevApp.kt` (`PocketSectionTransition`):
+  1. Incoming page scaled down (`inScale = 1f - 0.022f * speedNorm`), exposing the old section around all 4 edges during motion.
+  2. Spring overshoot (`dampingRatio = 0.80f`) let `remaining = 1f - travelProgress` go negative, sliding the incoming page past `0` and leaving a strip of the old section exposed.
+  3. Incoming & outgoing `Box`es had no opaque `MaterialTheme.colorScheme.background`, and outgoing `alpha` was clamped at `0.45f..1f`.
+  4. Outer `Box` lacked `.clipToBounds()`.
+- Fixed all 4 in `PocketDevApp.kt` (local only until user says `"push"` or `"build"`).
