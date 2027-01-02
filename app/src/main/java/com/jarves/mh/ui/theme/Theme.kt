@@ -71,25 +71,15 @@ enum class PageTransitionStyle(
         label = "3D Depth Deck",
         shortDescription = "Outgoing card shrinks & tilts back while the new page glides in",
     ),
-    LIQUID_APERTURE(
-        id = "liquid_aperture",
-        label = "Liquid Aperture",
-        shortDescription = "Circular reveal expanding from the nav tab you tapped",
-    ),
     PARALLAX_SHUTTER(
         id = "parallax_shutter",
         label = "Parallax Shutter",
         shortDescription = "Layered slide with micro-lift and glowing edge seam",
     ),
-    KINETIC_FOCUS(
-        id = "kinetic_focus",
-        label = "Kinetic Focus",
-        shortDescription = "Crisp shrink-fade paired with a smooth zoom-in",
-    ),
     MIXED(
         id = "mixed",
-        label = "Mix (Deck + Liquid)",
-        shortDescription = "3D Depth Deck on main pages, Liquid Aperture inside projects",
+        label = "Mix (Deck + Shutter)",
+        shortDescription = "3D Depth Deck on main pages, Parallax Shutter inside projects",
     ),
     CLASSIC_FADE(
         id = "classic_fade",
@@ -155,10 +145,7 @@ fun CubicBezierSpec.toEasing(): CubicBezierEasing = CubicBezierEasing(x1, y1, x2
 object PageTransitionMotion {
     const val CLASSIC_FADE_MS = 380
     const val DEPTH_DECK_MS = 480
-    const val LIQUID_APERTURE_MS = 500
     const val PARALLAX_SHUTTER_MS = 450
-    const val KINETIC_FOCUS_MS = 400
-    const val KINETIC_FOCUS_OUTGOING_ALPHA_FACTOR = 1.15f
     const val PARALLAX_SHUTTER_OUTGOING_OFFSET_FACTOR = 0.30f
 
     const val NAV_INDICATOR_MS = 360
@@ -170,9 +157,7 @@ object PageTransitionMotion {
 
     val CLASSIC_FADE_EASING = CubicBezierSpec(0.36f, 0.0f, 0.24f, 1.0f)
     val DEPTH_DECK_EASING = CubicBezierSpec(0.28f, 0.0f, 0.16f, 1.0f)
-    val LIQUID_APERTURE_EASING = CubicBezierSpec(0.38f, 0.0f, 0.18f, 1.0f)
     val PARALLAX_SHUTTER_EASING = CubicBezierSpec(0.30f, 0.0f, 0.18f, 1.0f)
-    val KINETIC_FOCUS_EASING = CubicBezierSpec(0.25f, 0.0f, 0.18f, 1.0f)
     val NAV_EASING = CubicBezierSpec(0.32f, 0.0f, 0.20f, 1.0f)
     val FILES_DRAWER_EASING = CubicBezierSpec(0.32f, 0.0f, 0.20f, 1.0f)
     val ONBOARDING_STEP_EASING = CubicBezierSpec(0.28f, 0.0f, 0.16f, 1.0f)
@@ -184,7 +169,7 @@ object PageTransitionMotion {
         isWorkspace: Boolean,
     ): PageTransitionStyle = when (style) {
         PageTransitionStyle.MIXED ->
-            if (isWorkspace) PageTransitionStyle.LIQUID_APERTURE else PageTransitionStyle.DEPTH_DECK
+            if (isWorkspace) PageTransitionStyle.PARALLAX_SHUTTER else PageTransitionStyle.DEPTH_DECK
         else -> style
     }
 
@@ -194,9 +179,7 @@ object PageTransitionMotion {
     ): Int = when (resolveEffectiveStyle(style, isWorkspace)) {
         PageTransitionStyle.CLASSIC_FADE -> CLASSIC_FADE_MS
         PageTransitionStyle.DEPTH_DECK -> DEPTH_DECK_MS
-        PageTransitionStyle.LIQUID_APERTURE -> LIQUID_APERTURE_MS
         PageTransitionStyle.PARALLAX_SHUTTER -> PARALLAX_SHUTTER_MS
-        PageTransitionStyle.KINETIC_FOCUS -> KINETIC_FOCUS_MS
         PageTransitionStyle.MIXED -> DEPTH_DECK_MS
     }
 
@@ -212,9 +195,7 @@ object PageTransitionMotion {
     ): CubicBezierSpec = when (resolveEffectiveStyle(style, isWorkspace)) {
         PageTransitionStyle.CLASSIC_FADE -> CLASSIC_FADE_EASING
         PageTransitionStyle.DEPTH_DECK -> DEPTH_DECK_EASING
-        PageTransitionStyle.LIQUID_APERTURE -> LIQUID_APERTURE_EASING
         PageTransitionStyle.PARALLAX_SHUTTER -> PARALLAX_SHUTTER_EASING
-        PageTransitionStyle.KINETIC_FOCUS -> KINETIC_FOCUS_EASING
         PageTransitionStyle.MIXED -> DEPTH_DECK_EASING
     }
 }

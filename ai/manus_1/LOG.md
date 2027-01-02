@@ -175,3 +175,11 @@
   - `QuickTerminalSheet`: wrapped in `AnimatedVisibility` (backdrop fade + vertical sheet slide `380ms`, `(0.32, 0.0, 0.20, 1.0)`, `BackHandler` and backdrop clicks gated on `dismissEnabled`).
 - **Skipped for lifecycle safety:** Top-level `PocketDevApp` `when {}` (lines 681–859) and `WorkspaceScreen` early returns (`AndroidDashboardScreen` / classic `FileViewerScreen`, lines 5714–5768) left un-animated because concurrent `RootScreenHost`/`WorkspaceScreen` `DisposableEffect` blocks mutate global `WindowCompat.setDecorFitsSystemWindows`/system bars on dispose and host `WebView`/logcat teardown hooks. Category C micro-interactions left untouched.
 - **Tests:** Added pure JVM JUnit 4 suite `app/src/test/java/com/jarves/mh/ui/theme/PageTransitionMotionTest.kt`. Kept on `compose-bom:2025.02.00` (`animation-core:1.7.8`, `material3:1.3.1`; no `MotionScheme`).
+- Pushed as `eedce86`; `onlineDebug` run `53274260806` **succeeded**.
+
+## 2027-01-02 remove Liquid Aperture and Kinetic Focus (local only)
+- User requested removing **Liquid Aperture** and **Kinetic Focus**.
+- `Theme.kt`: removed `LIQUID_APERTURE` and `KINETIC_FOCUS` from `PageTransitionStyle`, removed their constants/curves from `PageTransitionMotion`, and updated `MIXED` to **Mix (Deck + Shutter)** (`DEPTH_DECK` on main pages, `PARALLAX_SHUTTER` inside projects). Saved IDs for removed styles fall back cleanly to `DEPTH_DECK` via `PageTransitionStyle.fromId()`.
+- `PocketDevApp.kt`: removed `LIQUID_APERTURE` and `KINETIC_FOCUS` branches, unused `clipPath`/`anchorXFraction`/`safeCount`, and unused `clipPath` import.
+- `PageTransitionMotionTest.kt`: updated unit test assertions to cover the 4 remaining styles plus fallback from removed IDs.
+- `git diff --check` and zero-dangling-reference scan across `app/src/main/` passed. Local only until user says `"push"` or `"build"`.

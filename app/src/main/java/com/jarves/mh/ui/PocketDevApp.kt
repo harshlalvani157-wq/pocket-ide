@@ -301,7 +301,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.ui.input.pointer.pointerInput
@@ -381,11 +380,9 @@ private fun <T> PocketSectionTransition(
         return
     }
 
-    val safeCount = itemCount.coerceAtLeast(1)
     var settledState by remember { mutableStateOf(targetState) }
     var outgoingState by remember { mutableStateOf<T?>(null) }
     var direction by remember { mutableStateOf(1f) }
-    var anchorXFraction by remember { mutableStateOf(0.5f) }
     val progress = remember { androidx.compose.animation.core.Animatable(1f) }
 
     LaunchedEffect(targetState, effectiveStyle) {
@@ -393,7 +390,6 @@ private fun <T> PocketSectionTransition(
             val fromIndex = indexOf(settledState).coerceAtLeast(0)
             val toIndex = indexOf(targetState).coerceAtLeast(0)
             direction = if (toIndex >= fromIndex) 1f else -1f
-            anchorXFraction = ((toIndex + 0.5f) / safeCount.toFloat()).coerceIn(0.08f, 0.92f)
             outgoingState = settledState
             settledState = targetState
             progress.snapTo(0f)
@@ -408,7 +404,6 @@ private fun <T> PocketSectionTransition(
     val p = progress.value
     val isTransitioning = outgoingState != null && p < 1f
     val accentColor = MaterialTheme.colorScheme.primary
-    val clipPath = remember { androidx.compose.ui.graphics.Path() }
 
     Box(modifier = modifier) {
         val currentOutgoing = outgoingState
@@ -428,12 +423,6 @@ private fun <T> PocketSectionTransition(
                                     translationX = -direction * size.width * 0.24f * p
                                     alpha = (1f - 0.38f * p).coerceIn(0f, 1f)
                                 }
-                                PageTransitionStyle.LIQUID_APERTURE -> {
-                                    val s = 1f - (0.025f * p)
-                                    scaleX = s
-                                    scaleY = s
-                                    alpha = (1f - 0.22f * p).coerceIn(0f, 1f)
-                                }
                                 PageTransitionStyle.PARALLAX_SHUTTER -> {
                                     translationX = -direction * size.width * PageTransitionMotion.PARALLAX_SHUTTER_OUTGOING_OFFSET_FACTOR * p
                                     translationY = 10.dp.toPx() * p
@@ -441,13 +430,6 @@ private fun <T> PocketSectionTransition(
                                     scaleX = s
                                     scaleY = s
                                     alpha = (1f - 0.65f * p).coerceIn(0f, 1f)
-                                }
-                                PageTransitionStyle.KINETIC_FOCUS -> {
-                                    val s = 1f - (0.07f * p)
-                                    scaleX = s
-                                    scaleY = s
-                                    translationX = -direction * 22.dp.toPx() * p
-                                    alpha = (1f - PageTransitionMotion.KINETIC_FOCUS_OUTGOING_ALPHA_FACTOR * p).coerceIn(0f, 1f)
                                 }
                                 else -> Unit
                             }
@@ -475,12 +457,6 @@ private fun <T> PocketSectionTransition(
                                 translationX = direction * size.width * inv
                                 alpha = (0.72f + 0.28f * p).coerceIn(0f, 1f)
                             }
-                            PageTransitionStyle.LIQUID_APERTURE -> {
-                                val s = 1.03f - (0.03f * p)
-                                scaleX = s
-                                scaleY = s
-                                alpha = 1f
-                            }
                             PageTransitionStyle.PARALLAX_SHUTTER -> {
                                 translationX = direction * size.width * inv
                                 translationY = 18.dp.toPx() * inv
@@ -489,46 +465,11 @@ private fun <T> PocketSectionTransition(
                                 scaleY = s
                                 alpha = (0.85f + 0.15f * p).coerceIn(0f, 1f)
                             }
-                            PageTransitionStyle.KINETIC_FOCUS -> {
-                                val s = 0.94f + (0.06f * p)
-                                scaleX = s
-                                scaleY = s
-                                translationX = direction * 28.dp.toPx() * inv
-                                alpha = (p * 1.15f).coerceIn(0f, 1f)
-                            }
                             else -> Unit
                         }
                     }
                     .then(
-                        if (isTransitioning && effectiveStyle == PageTransitionStyle.LIQUID_APERTURE) {
-                            Modifier.drawWithContent {
-                                val cx = size.width * anchorXFraction
-                                val cy = size.height
-                                val maxRadius = kotlin.math.hypot(
-                                    maxOf(cx, size.width - cx),
-                                    size.height,
-                                ) * 1.06f
-                                val radius = maxRadius * p
-                                clipPath.reset()
-                                clipPath.addOval(
-                                    androidx.compose.ui.geometry.Rect(
-                                        left = cx - radius,
-                                        top = cy - radius,
-                                        right = cx + radius,
-                                        bottom = cy + radius,
-                                    ),
-                                )
-                                clipPath(clipPath) {
-                                    this@drawWithContent.drawContent()
-                                }
-                                drawCircle(
-                                    color = accentColor.copy(alpha = (0.40f * (1f - p)).coerceIn(0f, 1f)),
-                                    radius = radius,
-                                    center = androidx.compose.ui.geometry.Offset(cx, cy),
-                                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.dp.toPx()),
-                                )
-                            }
-                        } else if (isTransitioning && effectiveStyle == PageTransitionStyle.PARALLAX_SHUTTER) {
+                        if (isTransitioning && effectiveStyle == PageTransitionStyle.PARALLAX_SHUTTER) {
                             Modifier.drawWithContent {
                                 drawContent()
                                 val glowWidth = 28.dp.toPx()

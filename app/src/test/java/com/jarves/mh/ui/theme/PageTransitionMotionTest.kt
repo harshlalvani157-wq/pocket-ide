@@ -12,15 +12,13 @@ class PageTransitionMotionTest {
     fun balancedDurationsMatchHumanPerceivableSpecs() {
         assertEquals(380, PageTransitionMotion.durationMillisFor(PageTransitionStyle.CLASSIC_FADE, isWorkspace = false))
         assertEquals(480, PageTransitionMotion.durationMillisFor(PageTransitionStyle.DEPTH_DECK, isWorkspace = false))
-        assertEquals(500, PageTransitionMotion.durationMillisFor(PageTransitionStyle.LIQUID_APERTURE, isWorkspace = true))
         assertEquals(450, PageTransitionMotion.durationMillisFor(PageTransitionStyle.PARALLAX_SHUTTER, isWorkspace = false))
-        assertEquals(400, PageTransitionMotion.durationMillisFor(PageTransitionStyle.KINETIC_FOCUS, isWorkspace = true))
 
-        // MIXED routes root -> DEPTH_DECK, workspace -> LIQUID_APERTURE
+        // MIXED routes root -> DEPTH_DECK, workspace -> PARALLAX_SHUTTER
         assertEquals(PageTransitionStyle.DEPTH_DECK, PageTransitionMotion.resolveEffectiveStyle(PageTransitionStyle.MIXED, isWorkspace = false))
-        assertEquals(PageTransitionStyle.LIQUID_APERTURE, PageTransitionMotion.resolveEffectiveStyle(PageTransitionStyle.MIXED, isWorkspace = true))
+        assertEquals(PageTransitionStyle.PARALLAX_SHUTTER, PageTransitionMotion.resolveEffectiveStyle(PageTransitionStyle.MIXED, isWorkspace = true))
         assertEquals(480, PageTransitionMotion.durationMillisFor(PageTransitionStyle.MIXED, isWorkspace = false))
-        assertEquals(500, PageTransitionMotion.durationMillisFor(PageTransitionStyle.MIXED, isWorkspace = true))
+        assertEquals(450, PageTransitionMotion.durationMillisFor(PageTransitionStyle.MIXED, isWorkspace = true))
     }
 
     @Test
@@ -45,17 +43,13 @@ class PageTransitionMotionTest {
         assertEquals(360, PageTransitionMotion.durationMillisFor(PageTransitionStyle.DEPTH_DECK, false, PageTransitionSpeed.CRISP))
         assertEquals(600, PageTransitionMotion.durationMillisFor(PageTransitionStyle.DEPTH_DECK, false, PageTransitionSpeed.RELAXED))
 
-        // Liquid Aperture (500ms)
-        assertEquals(375, PageTransitionMotion.durationMillisFor(PageTransitionStyle.LIQUID_APERTURE, true, PageTransitionSpeed.CRISP))
-        assertEquals(625, PageTransitionMotion.durationMillisFor(PageTransitionStyle.LIQUID_APERTURE, true, PageTransitionSpeed.RELAXED))
-
         // Parallax Shutter (450ms -> 337.5 rounds to 338, 562.5 rounds to 563)
         assertEquals(338, PageTransitionMotion.durationMillisFor(PageTransitionStyle.PARALLAX_SHUTTER, false, PageTransitionSpeed.CRISP))
         assertEquals(563, PageTransitionMotion.durationMillisFor(PageTransitionStyle.PARALLAX_SHUTTER, false, PageTransitionSpeed.RELAXED))
 
-        // Kinetic Focus (400ms)
-        assertEquals(300, PageTransitionMotion.durationMillisFor(PageTransitionStyle.KINETIC_FOCUS, false, PageTransitionSpeed.CRISP))
-        assertEquals(500, PageTransitionMotion.durationMillisFor(PageTransitionStyle.KINETIC_FOCUS, false, PageTransitionSpeed.RELAXED))
+        // Removed styles fall back cleanly to DEPTH_DECK
+        assertEquals(PageTransitionStyle.DEPTH_DECK, PageTransitionStyle.fromId("liquid_aperture"))
+        assertEquals(PageTransitionStyle.DEPTH_DECK, PageTransitionStyle.fromId("kinetic_focus"))
 
         // Minimum clamp safety
         assertEquals(1, PageTransitionSpeed.CRISP.scaleDuration(0))
@@ -68,9 +62,7 @@ class PageTransitionMotionTest {
         val coreStyles = listOf(
             PageTransitionStyle.CLASSIC_FADE,
             PageTransitionStyle.DEPTH_DECK,
-            PageTransitionStyle.LIQUID_APERTURE,
             PageTransitionStyle.PARALLAX_SHUTTER,
-            PageTransitionStyle.KINETIC_FOCUS,
         )
 
         for (style in coreStyles) {
@@ -98,18 +90,10 @@ class PageTransitionMotionTest {
                 midGlideMs >= 120.0,
             )
         }
-
-        // Radial circle area grows with r^2; ensure < 10% of screen area is covered in first 100ms.
-        val liquidSpec = PageTransitionMotion.easingSpecFor(PageTransitionStyle.LIQUID_APERTURE, isWorkspace = true)
-        val liquidMs = PageTransitionMotion.durationMillisFor(PageTransitionStyle.LIQUID_APERTURE, isWorkspace = true)
-        val radiusAt100ms = evaluateCubicBezier(liquidSpec, 100.0 / liquidMs.toDouble())
-        val areaAt100ms = radiusAt100ms * radiusAt100ms
-        assertTrue("LIQUID_APERTURE area at 100ms should stay < 0.10 (was $areaAt100ms)", areaAt100ms < 0.10)
     }
 
     @Test
     fun secondaryMotionSpecsAndAlphaFactorMatchDesign() {
-        assertEquals(1.15f, PageTransitionMotion.KINETIC_FOCUS_OUTGOING_ALPHA_FACTOR, 0.0001f)
         assertEquals(0.30f, PageTransitionMotion.PARALLAX_SHUTTER_OUTGOING_OFFSET_FACTOR, 0.0001f)
         assertEquals(360, PageTransitionMotion.NAV_INDICATOR_MS)
         assertEquals(260, PageTransitionMotion.NAV_ICON_TINT_MS)
