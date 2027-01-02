@@ -296,6 +296,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.ui.input.pointer.pointerInput
@@ -525,7 +526,7 @@ private fun <T> PocketSectionTransition(
                                         bottom = cy + radius,
                                     ),
                                 )
-                                androidx.compose.ui.graphics.drawscope.clipPath(clipPath) {
+                                clipPath(clipPath) {
                                     this@drawWithContent.drawContent()
                                 }
                                 drawCircle(
