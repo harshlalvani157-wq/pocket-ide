@@ -51,6 +51,19 @@ class PageTransitionMotionTest {
         assertEquals(PageTransitionStyle.DEPTH_DECK, PageTransitionStyle.fromId("liquid_aperture"))
         assertEquals(PageTransitionStyle.DEPTH_DECK, PageTransitionStyle.fromId("kinetic_focus"))
 
+        // Physical Spring Slide lookup & inverse-square stiffness scaling
+        assertEquals(PageTransitionStyle.SPRING_SLIDE, PageTransitionStyle.fromId("spring_slide"))
+        assertEquals(0.80f, PageTransitionMotion.SPRING_SLIDE_DAMPING_RATIO, 0.0001f)
+        assertTrue(
+            PageTransitionMotion.springStiffnessFor(PageTransitionSpeed.CRISP) >
+                PageTransitionMotion.springStiffnessFor(PageTransitionSpeed.BALANCED),
+        )
+        assertTrue(
+            PageTransitionMotion.springStiffnessFor(PageTransitionSpeed.BALANCED) >
+                PageTransitionMotion.springStiffnessFor(PageTransitionSpeed.RELAXED),
+        )
+        assertEquals(220f, PageTransitionMotion.springStiffnessFor(PageTransitionSpeed.BALANCED), 0.01f)
+
         // Minimum clamp safety
         assertEquals(1, PageTransitionSpeed.CRISP.scaleDuration(0))
         assertEquals(1, PageTransitionSpeed.BALANCED.scaleDuration(-50))

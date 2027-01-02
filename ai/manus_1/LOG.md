@@ -183,3 +183,12 @@
 - `PocketDevApp.kt`: removed `LIQUID_APERTURE` and `KINETIC_FOCUS` branches, unused `clipPath`/`anchorXFraction`/`safeCount`, and unused `clipPath` import.
 - `PageTransitionMotionTest.kt`: updated unit test assertions to cover the 4 remaining styles plus fallback from removed IDs.
 - `git diff --check` and zero-dangling-reference scan across `app/src/main/` passed. Local only until user says `"push"` or `"build"`.
+- Pushed as `2708b50` (`onlineDebug` run `53283482152`).
+
+## 2027-01-02 Physical Spring Slide (local only)
+- User asked for a new real physical slide animation (live real-time motion, not a fixed pre-canned timer).
+- `Theme.kt`: added `SPRING_SLIDE` (**Physical Spring Slide**) to `PageTransitionStyle`, plus damped harmonic oscillator constants (`dampingRatio = 0.80f`, `baseStiffness = 220f`, `visibilityThreshold = 0.0005f`) and inverse-square `springStiffnessFor(speed)`.
+- `PocketDevApp.kt`: implemented continuous `Animatable` spring track inside `PocketSectionTransition` — preserves live velocity when redirecting tabs mid-flight, adds velocity-reactive micro-compression and dynamic leading-edge shadow, and removes the outgoing layer once settled.
+- `SettingsScreenModern.kt`: displays a `"Live"` badge instead of a fixed ms timer for `SPRING_SLIDE`.
+- `PageTransitionMotionTest.kt`: added lookup, damping ratio, and inverse-square stiffness scaling assertions.
+- Local only until user says `"push"` or `"build"`.

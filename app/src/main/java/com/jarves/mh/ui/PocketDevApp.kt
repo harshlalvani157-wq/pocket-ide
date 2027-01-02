@@ -380,6 +380,117 @@ private fun <T> PocketSectionTransition(
         return
     }
 
+    if (effectiveStyle == PageTransitionStyle.SPRING_SLIDE) {
+        val targetIndex = indexOf(targetState).coerceAtLeast(0).toFloat()
+        var settledState by remember { mutableStateOf(targetState) }
+        var outgoingState by remember { mutableStateOf<T?>(null) }
+        var fromPosition by remember { mutableStateOf(targetIndex) }
+        var toPosition by remember { mutableStateOf(targetIndex) }
+        val pagePosition = remember { androidx.compose.animation.core.Animatable(targetIndex) }
+
+        LaunchedEffect(targetState) {
+            if (targetState != settledState) {
+                fromPosition = pagePosition.value
+                toPosition = indexOf(targetState).coerceAtLeast(0).toFloat()
+                if (outgoingState == null) {
+                    outgoingState = settledState
+                }
+                settledState = targetState
+                // Keep live velocity automatically when redirecting mid-flight!
+                pagePosition.animateTo(
+                    targetValue = toPosition,
+                    animationSpec = androidx.compose.animation.core.spring(
+                        dampingRatio = PageTransitionMotion.SPRING_SLIDE_DAMPING_RATIO,
+                        stiffness = PageTransitionMotion.springStiffnessFor(transitionSpeed),
+                        visibilityThreshold = PageTransitionMotion.SPRING_SLIDE_VISIBILITY_THRESHOLD,
+                    ),
+                )
+                outgoingState = null
+            }
+        }
+
+        val currentPos = pagePosition.value
+        val currentVelocity = pagePosition.velocity
+        val span = (toPosition - fromPosition)
+        val hasMotion = outgoingState != null && (kotlin.math.abs(toPosition - currentPos) > 0.001f || kotlin.math.abs(currentVelocity) > 0.01f)
+        val dir = when {
+            span > 0.001f -> 1f
+            span < -0.001f -> -1f
+            else -> if (currentVelocity >= 0f) 1f else -1f
+        }
+        val travelProgress = if (kotlin.math.abs(span) > 0.001f) {
+            ((currentPos - fromPosition) / span)
+        } else {
+            1f
+        }
+        val speedNorm = (kotlin.math.abs(currentVelocity) / 6f).coerceIn(0f, 1f)
+
+        Box(modifier = modifier) {
+            val currentOutgoing = outgoingState
+            if (hasMotion && currentOutgoing != null) {
+                key(currentOutgoing) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val clampedOut = travelProgress.coerceIn(0f, 1.15f)
+                                translationX = -dir * size.width * 0.28f * clampedOut
+                                val outScale = 1f - (0.045f * clampedOut) - (0.012f * speedNorm)
+                                scaleX = outScale
+                                scaleY = outScale
+                                alpha = (1f - 0.36f * clampedOut).coerceIn(0.45f, 1f)
+                            },
+                    ) {
+                        content(currentOutgoing)
+                    }
+                }
+            }
+
+            key(settledState) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            if (!hasMotion) return@graphicsLayer
+                            val remaining = 1f - travelProgress
+                            translationX = dir * size.width * remaining
+                            val inScale = 1f - (0.022f * speedNorm)
+                            scaleX = inScale
+                            scaleY = inScale
+                        }
+                        .then(
+                            if (hasMotion) {
+                                Modifier.drawWithContent {
+                                    drawContent()
+                                    val shadowAlpha = (0.26f * speedNorm + 0.14f * (1f - travelProgress.coerceIn(0f, 1f))).coerceIn(0f, 0.36f)
+                                    val shadowWidth = (18f + 18f * speedNorm).dp.toPx()
+                                    val startX = if (dir >= 0f) 0f else size.width - shadowWidth
+                                    drawRect(
+                                        brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                            colors = if (dir >= 0f) {
+                                                listOf(Color.Black.copy(alpha = shadowAlpha), Color.Transparent)
+                                            } else {
+                                                listOf(Color.Transparent, Color.Black.copy(alpha = shadowAlpha))
+                                            },
+                                            startX = startX,
+                                            endX = startX + shadowWidth,
+                                        ),
+                                        topLeft = androidx.compose.ui.geometry.Offset(startX, 0f),
+                                        size = androidx.compose.ui.geometry.Size(shadowWidth, size.height),
+                                    )
+                                }
+                            } else {
+                                Modifier
+                            },
+                        ),
+                ) {
+                    content(settledState)
+                }
+            }
+        }
+        return
+    }
+
     var settledState by remember { mutableStateOf(targetState) }
     var outgoingState by remember { mutableStateOf<T?>(null) }
     var direction by remember { mutableStateOf(1f) }

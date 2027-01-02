@@ -76,6 +76,11 @@ enum class PageTransitionStyle(
         label = "Parallax Shutter",
         shortDescription = "Layered slide with micro-lift and glowing edge seam",
     ),
+    SPRING_SLIDE(
+        id = "spring_slide",
+        label = "Physical Spring Slide",
+        shortDescription = "Real-time spring physics with live momentum, velocity carry-over & dynamic shadow",
+    ),
     MIXED(
         id = "mixed",
         label = "Mix (Deck + Shutter)",
@@ -146,7 +151,12 @@ object PageTransitionMotion {
     const val CLASSIC_FADE_MS = 380
     const val DEPTH_DECK_MS = 480
     const val PARALLAX_SHUTTER_MS = 450
+    const val SPRING_SLIDE_NOMINAL_MS = 460
     const val PARALLAX_SHUTTER_OUTGOING_OFFSET_FACTOR = 0.30f
+
+    const val SPRING_SLIDE_DAMPING_RATIO = 0.80f
+    const val SPRING_SLIDE_BASE_STIFFNESS = 220f
+    const val SPRING_SLIDE_VISIBILITY_THRESHOLD = 0.0005f
 
     const val NAV_INDICATOR_MS = 360
     const val NAV_ICON_TINT_MS = 260
@@ -164,6 +174,10 @@ object PageTransitionMotion {
     val DASHBOARD_TAB_EASING = CubicBezierSpec(0.36f, 0.0f, 0.24f, 1.0f)
     val QUICK_TERMINAL_EASING = CubicBezierSpec(0.32f, 0.0f, 0.20f, 1.0f)
 
+    /** Natural period scales as 1/sqrt(k), so divide base stiffness by multiplier^2. */
+    fun springStiffnessFor(speed: PageTransitionSpeed = PageTransitionSpeed.BALANCED): Float =
+        SPRING_SLIDE_BASE_STIFFNESS / (speed.multiplier * speed.multiplier)
+
     fun resolveEffectiveStyle(
         style: PageTransitionStyle,
         isWorkspace: Boolean,
@@ -180,6 +194,7 @@ object PageTransitionMotion {
         PageTransitionStyle.CLASSIC_FADE -> CLASSIC_FADE_MS
         PageTransitionStyle.DEPTH_DECK -> DEPTH_DECK_MS
         PageTransitionStyle.PARALLAX_SHUTTER -> PARALLAX_SHUTTER_MS
+        PageTransitionStyle.SPRING_SLIDE -> SPRING_SLIDE_NOMINAL_MS
         PageTransitionStyle.MIXED -> DEPTH_DECK_MS
     }
 
@@ -196,6 +211,7 @@ object PageTransitionMotion {
         PageTransitionStyle.CLASSIC_FADE -> CLASSIC_FADE_EASING
         PageTransitionStyle.DEPTH_DECK -> DEPTH_DECK_EASING
         PageTransitionStyle.PARALLAX_SHUTTER -> PARALLAX_SHUTTER_EASING
+        PageTransitionStyle.SPRING_SLIDE -> PARALLAX_SHUTTER_EASING
         PageTransitionStyle.MIXED -> DEPTH_DECK_EASING
     }
 }

@@ -301,12 +301,14 @@ fun SettingsScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         PageTransitionStyle.entries.forEach { transition ->
                             val selected = state.pageTransitionStyle == transition
-                            val durationBadge = if (transition == PageTransitionStyle.MIXED) {
-                                val rootMs = PageTransitionMotion.durationMillisFor(transition, isWorkspace = false, speed = state.pageTransitionSpeed)
-                                val workspaceMs = PageTransitionMotion.durationMillisFor(transition, isWorkspace = true, speed = state.pageTransitionSpeed)
-                                "$rootMs/${workspaceMs}ms"
-                            } else {
-                                "${PageTransitionMotion.durationMillisFor(transition, isWorkspace = false, speed = state.pageTransitionSpeed)}ms"
+                            val durationBadge = when (transition) {
+                                PageTransitionStyle.SPRING_SLIDE -> "Live"
+                                PageTransitionStyle.MIXED -> {
+                                    val rootMs = PageTransitionMotion.durationMillisFor(transition, isWorkspace = false, speed = state.pageTransitionSpeed)
+                                    val workspaceMs = PageTransitionMotion.durationMillisFor(transition, isWorkspace = true, speed = state.pageTransitionSpeed)
+                                    "$rootMs/${workspaceMs}ms"
+                                }
+                                else -> "${PageTransitionMotion.durationMillisFor(transition, isWorkspace = false, speed = state.pageTransitionSpeed)}ms"
                             }
                             Surface(
                                 modifier = Modifier
