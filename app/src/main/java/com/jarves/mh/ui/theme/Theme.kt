@@ -59,6 +59,51 @@ private val LightColors = lightColorScheme(
 
 enum class AppThemeMode { SYSTEM, DARK, LIGHT }
 
+enum class PageTransitionStyle(
+    val id: String,
+    val label: String,
+    val shortDescription: String,
+) {
+    DEPTH_DECK(
+        id = "depth_deck",
+        label = "3D Depth Deck",
+        shortDescription = "Outgoing card shrinks & tilts back while the new page glides in",
+    ),
+    LIQUID_APERTURE(
+        id = "liquid_aperture",
+        label = "Liquid Aperture",
+        shortDescription = "Circular reveal expanding from the nav tab you tapped",
+    ),
+    PARALLAX_SHUTTER(
+        id = "parallax_shutter",
+        label = "Parallax Shutter",
+        shortDescription = "Layered slide with micro-lift and glowing edge seam",
+    ),
+    KINETIC_FOCUS(
+        id = "kinetic_focus",
+        label = "Kinetic Focus",
+        shortDescription = "Snappy shrink-fade paired with a springy zoom-in",
+    ),
+    MIXED(
+        id = "mixed",
+        label = "Mix (Deck + Liquid)",
+        shortDescription = "3D Depth Deck on main pages, Liquid Aperture inside projects",
+    ),
+    CLASSIC_FADE(
+        id = "classic_fade",
+        label = "Classic Fade",
+        shortDescription = "Original simple 180ms crossfade",
+    ),
+    ;
+
+    companion object {
+        fun fromId(value: String?): PageTransitionStyle =
+            entries.firstOrNull {
+                it.id.equals(value, ignoreCase = true) || it.name.equals(value, ignoreCase = true)
+            } ?: DEPTH_DECK
+    }
+}
+
 @Composable
 fun PocketTheme(themeMode: AppThemeMode = AppThemeMode.SYSTEM, content: @Composable () -> Unit) {
     val isDark = when (themeMode) {

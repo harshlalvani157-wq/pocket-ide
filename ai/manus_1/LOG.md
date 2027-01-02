@@ -140,3 +140,14 @@
 - `AntigravityRuntimeBridge.kt`: relaxed `addAntigravitySelection()` effort validation to any safe lowercase token when no explicit `--model` is supplied.
 - `PocketDevApp.kt`: updated `ChatModelBottomSheet` to render grouped Antigravity base model cards (with subtitle summary of available levels) and horizontally scrollable live effort chips for the selected model (hidden when a model has no effort variants).
 - Pushing directly to `main` and starting the `onlineDebug` APK build action.
+- Pushed as `e30235f`; `onlineDebug` run `53119948677` **succeeded**.
+
+## 2027-01-01 selectable page transition animations (local only)
+- User requested all proposed unique transition styles added to the app with a live selector in **Settings → Appearance** so they can test each one and pick a favorite.
+- `Theme.kt`: added `PageTransitionStyle` (`DEPTH_DECK`, `LIQUID_APERTURE`, `PARALLAX_SHUTTER`, `KINETIC_FOCUS`, `MIXED`, `CLASSIC_FADE`).
+- `AppPreferences.kt`: persisted `pageTransitionStyle` (default `"depth_deck"`).
+- `MainViewModel.kt`: added `pageTransitionStyle` to `AppUiState`, loaded on init, and added `setPageTransitionStyle()`.
+- `PocketDevApp.kt`: added GPU-accelerated `PocketSectionTransition` (handles directional 3D camera deck, circular reveal anchored from the tapped nav tab with rim glow, parallax shutter with vertical micro-lift and edge sweep, kinetic focus zoom, mixed mode, and classic fade) and replaced both root and workspace `Crossfade` blocks.
+- `SettingsScreenModern.kt`: added interactive **Page transition** card selector inside **Settings → Appearance** with live subtitle and `SelectionDot`.
+- Also recorded `app-p92n03.log` diagnosis: bundled `agy` CLI is `1.1.27` (returns `exit=2 bytes=151` for `agy usage`), and `cold_start_model_sync_triggered` works properly without re-running on rotation/resume.
+- `git diff --check` passes. Kept local only until user says `"push"` or `"build"`.

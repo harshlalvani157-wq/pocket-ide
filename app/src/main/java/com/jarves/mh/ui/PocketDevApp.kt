@@ -274,6 +274,7 @@ import com.jarves.mh.model.WorkspaceEntry
 import com.jarves.mh.model.projectSlug
 import com.jarves.mh.model.antigravityEffortLabel
 import com.jarves.mh.model.groupAntigravityModels
+import com.jarves.mh.ui.theme.PageTransitionStyle
 import com.jarves.mh.runtime.RuntimeExecutionService
 import com.jarves.mh.runtime.RuntimeSetupService
 import com.jarves.mh.runtime.supportsArm64Runtime
@@ -294,6 +295,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.ui.input.pointer.pointerInput
@@ -345,6 +347,223 @@ private data class PocketNavigationItem(
     val label: String,
     val icon: ImageVector,
 )
+
+@Composable
+private fun <T> PocketSectionTransition(
+    targetState: T,
+    style: PageTransitionStyle,
+    isWorkspace: Boolean,
+    indexOf: (T) -> Int,
+    itemCount: Int,
+    modifier: Modifier = Modifier,
+    content: @Composable (T) -> Unit,
+) {
+    val effectiveStyle = when (style) {
+        PageTransitionStyle.MIXED ->
+            if (isWorkspace) PageTransitionStyle.LIQUID_APERTURE else PageTransitionStyle.DEPTH_DECK
+        else -> style
+    }
+
+    if (effectiveStyle == PageTransitionStyle.CLASSIC_FADE) {
+        androidx.compose.animation.Crossfade(
+            targetState = targetState,
+            animationSpec = tween(durationMillis = 180),
+            modifier = modifier,
+            label = if (isWorkspace) "workspace section fade" else "root section fade",
+        ) { state ->
+            content(state)
+        }
+        return
+    }
+
+    val safeCount = itemCount.coerceAtLeast(1)
+    var settledState by remember { mutableStateOf(targetState) }
+    var outgoingState by remember { mutableStateOf<T?>(null) }
+    var direction by remember { mutableStateOf(1f) }
+    var anchorXFraction by remember { mutableStateOf(0.5f) }
+    val progress = remember { androidx.compose.animation.core.Animatable(1f) }
+
+    LaunchedEffect(targetState, effectiveStyle) {
+        if (targetState != settledState) {
+            val fromIndex = indexOf(settledState).coerceAtLeast(0)
+            val toIndex = indexOf(targetState).coerceAtLeast(0)
+            direction = if (toIndex >= fromIndex) 1f else -1f
+            anchorXFraction = ((toIndex + 0.5f) / safeCount.toFloat()).coerceIn(0.08f, 0.92f)
+            outgoingState = settledState
+            settledState = targetState
+            progress.snapTo(0f)
+            val duration = when (effectiveStyle) {
+                PageTransitionStyle.DEPTH_DECK -> 320
+                PageTransitionStyle.LIQUID_APERTURE -> 360
+                PageTransitionStyle.PARALLAX_SHUTTER -> 300
+                PageTransitionStyle.KINETIC_FOCUS -> 240
+                else -> 260
+            }
+            val easing = when (effectiveStyle) {
+                PageTransitionStyle.PARALLAX_SHUTTER -> androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.9f, 0.25f, 1f)
+                PageTransitionStyle.KINETIC_FOCUS -> androidx.compose.animation.core.CubicBezierEasing(0.18f, 0.88f, 0.32f, 1.0f)
+                else -> androidx.compose.animation.core.FastOutSlowInEasing
+            }
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = duration, easing = easing),
+            )
+            outgoingState = null
+        }
+    }
+
+    val p = progress.value
+    val isTransitioning = outgoingState != null && p < 1f
+    val accentColor = MaterialTheme.colorScheme.primary
+    val clipPath = remember { androidx.compose.ui.graphics.Path() }
+
+    Box(modifier = modifier) {
+        val currentOutgoing = outgoingState
+        if (isTransitioning && currentOutgoing != null) {
+            key(currentOutgoing) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            when (effectiveStyle) {
+                                PageTransitionStyle.DEPTH_DECK -> {
+                                    cameraDistance = 14f * density
+                                    val s = 1f - (0.10f * p)
+                                    scaleX = s
+                                    scaleY = s
+                                    rotationY = -direction * 10f * p
+                                    translationX = -direction * size.width * 0.24f * p
+                                    alpha = (1f - 0.38f * p).coerceIn(0f, 1f)
+                                }
+                                PageTransitionStyle.LIQUID_APERTURE -> {
+                                    val s = 1f - (0.025f * p)
+                                    scaleX = s
+                                    scaleY = s
+                                    alpha = (1f - 0.22f * p).coerceIn(0f, 1f)
+                                }
+                                PageTransitionStyle.PARALLAX_SHUTTER -> {
+                                    translationX = -direction * size.width * 0.36f * p
+                                    translationY = 10.dp.toPx() * p
+                                    val s = 1f - (0.03f * p)
+                                    scaleX = s
+                                    scaleY = s
+                                    alpha = (1f - 0.65f * p).coerceIn(0f, 1f)
+                                }
+                                PageTransitionStyle.KINETIC_FOCUS -> {
+                                    val s = 1f - (0.07f * p)
+                                    scaleX = s
+                                    scaleY = s
+                                    translationX = -direction * 22.dp.toPx() * p
+                                    alpha = (1f - 1.35f * p).coerceIn(0f, 1f)
+                                }
+                                else -> Unit
+                            }
+                        },
+                ) {
+                    content(currentOutgoing)
+                }
+            }
+        }
+
+        key(settledState) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        if (!isTransitioning) return@graphicsLayer
+                        val inv = 1f - p
+                        when (effectiveStyle) {
+                            PageTransitionStyle.DEPTH_DECK -> {
+                                cameraDistance = 14f * density
+                                val s = 0.94f + (0.06f * p)
+                                scaleX = s
+                                scaleY = s
+                                rotationY = direction * 6f * inv
+                                translationX = direction * size.width * inv
+                                alpha = (0.72f + 0.28f * p).coerceIn(0f, 1f)
+                            }
+                            PageTransitionStyle.LIQUID_APERTURE -> {
+                                val s = 1.03f - (0.03f * p)
+                                scaleX = s
+                                scaleY = s
+                                alpha = 1f
+                            }
+                            PageTransitionStyle.PARALLAX_SHUTTER -> {
+                                translationX = direction * size.width * inv
+                                translationY = 18.dp.toPx() * inv
+                                val s = 0.96f + (0.04f * p)
+                                scaleX = s
+                                scaleY = s
+                                alpha = (0.85f + 0.15f * p).coerceIn(0f, 1f)
+                            }
+                            PageTransitionStyle.KINETIC_FOCUS -> {
+                                val s = 0.94f + (0.06f * p)
+                                scaleX = s
+                                scaleY = s
+                                translationX = direction * 28.dp.toPx() * inv
+                                alpha = (p * 1.15f).coerceIn(0f, 1f)
+                            }
+                            else -> Unit
+                        }
+                    }
+                    .then(
+                        if (isTransitioning && effectiveStyle == PageTransitionStyle.LIQUID_APERTURE) {
+                            Modifier.drawWithContent {
+                                val cx = size.width * anchorXFraction
+                                val cy = size.height
+                                val maxRadius = kotlin.math.hypot(
+                                    maxOf(cx, size.width - cx),
+                                    size.height,
+                                ) * 1.06f
+                                val radius = maxRadius * p
+                                clipPath.reset()
+                                clipPath.addOval(
+                                    androidx.compose.ui.geometry.Rect(
+                                        left = cx - radius,
+                                        top = cy - radius,
+                                        right = cx + radius,
+                                        bottom = cy + radius,
+                                    ),
+                                )
+                                androidx.compose.ui.graphics.drawscope.clipPath(clipPath) {
+                                    this@drawWithContent.drawContent()
+                                }
+                                drawCircle(
+                                    color = accentColor.copy(alpha = (0.40f * (1f - p)).coerceIn(0f, 1f)),
+                                    radius = radius,
+                                    center = androidx.compose.ui.geometry.Offset(cx, cy),
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.dp.toPx()),
+                                )
+                            }
+                        } else if (isTransitioning && effectiveStyle == PageTransitionStyle.PARALLAX_SHUTTER) {
+                            Modifier.drawWithContent {
+                                drawContent()
+                                val glowWidth = 28.dp.toPx()
+                                val startX = if (direction >= 0f) 0f else size.width - glowWidth
+                                drawRect(
+                                    brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                        colors = if (direction >= 0f) {
+                                            listOf(accentColor.copy(alpha = 0.28f * (1f - p)), Color.Transparent)
+                                        } else {
+                                            listOf(Color.Transparent, accentColor.copy(alpha = 0.28f * (1f - p)))
+                                        },
+                                        startX = startX,
+                                        endX = startX + glowWidth,
+                                    ),
+                                    topLeft = androidx.compose.ui.geometry.Offset(startX, 0f),
+                                    size = androidx.compose.ui.geometry.Size(glowWidth, size.height),
+                                )
+                            }
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) {
+                content(settledState)
+            }
+        }
+    }
+}
 
 @Composable
 private fun PocketAnimatedNavigationBar(
@@ -2681,10 +2900,13 @@ private fun RootScreenHost(
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            androidx.compose.animation.Crossfade(
+            PocketSectionTransition(
                 targetState = screen,
-                animationSpec = tween(durationMillis = 180),
-                label = "root section transition",
+                style = state.pageTransitionStyle,
+                isWorkspace = false,
+                indexOf = { RootScreen.entries.indexOf(it) },
+                itemCount = RootScreen.entries.size,
+                modifier = Modifier.fillMaxSize(),
             ) { currentScreen ->
             when (currentScreen) {
                 RootScreen.PROJECTS -> ProjectsScreen(
@@ -2749,6 +2971,7 @@ private fun RootScreenHost(
                     onDiscoverModels = viewModel::discoverModels,
                     onValidateProvider = viewModel::validateProvider,
                     onSetThemeMode = viewModel::setThemeMode,
+                    onSetPageTransitionStyle = viewModel::setPageTransitionStyle,
                     onSetLanguage = viewModel::setLanguage,
                     onPing = viewModel::pingApi,
                     onClearTerminal = viewModel::clearTerminal,
@@ -5638,10 +5861,14 @@ private fun WorkspaceScreen(
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(if (editorFullscreen) PaddingValues(0.dp) else padding)) {
-            androidx.compose.animation.Crossfade(
+            val transitionTabs = remember { WorkspaceTab.entries.filter { it != WorkspaceTab.CHANGES } }
+            PocketSectionTransition(
                 targetState = selectedTab,
-                animationSpec = tween(durationMillis = 180),
-                label = "workspace section transition",
+                style = state.pageTransitionStyle,
+                isWorkspace = true,
+                indexOf = { transitionTabs.indexOf(it).coerceAtLeast(0) },
+                itemCount = transitionTabs.size,
+                modifier = Modifier.fillMaxSize(),
             ) { currentTab ->
             when (currentTab) {
                 WorkspaceTab.CHAT -> ChatTab(
