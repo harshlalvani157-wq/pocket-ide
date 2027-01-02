@@ -107,6 +107,8 @@ import com.jarves.mh.R
 import com.jarves.mh.runtime.AntigravityAuthStatus
 import com.jarves.mh.ui.theme.AppLanguage
 import com.jarves.mh.ui.theme.AppThemeMode
+import com.jarves.mh.ui.theme.PageTransitionMotion
+import com.jarves.mh.ui.theme.PageTransitionSpeed
 import com.jarves.mh.ui.theme.PageTransitionStyle
 import com.jarves.mh.ui.theme.PocketOrange
 import kotlinx.coroutines.launch
@@ -122,6 +124,7 @@ fun SettingsScreen(
     onValidateProvider: suspend (ProviderProfile, String, List<DiscoveredModel>) -> ConnectionValidation,
     onSetThemeMode: (AppThemeMode) -> Unit,
     onSetPageTransitionStyle: (PageTransitionStyle) -> Unit = {},
+    onSetPageTransitionSpeed: (PageTransitionSpeed) -> Unit = {},
     onSetLanguage: (String) -> Unit = {},
     onPing: () -> Unit,
     onClearTerminal: () -> Unit,
@@ -231,7 +234,7 @@ fun SettingsScreen(
                         AppThemeMode.DARK -> stringResource(R.string.theme_dark_subtitle)
                         AppThemeMode.LIGHT -> stringResource(R.string.theme_light_subtitle)
                         AppThemeMode.SYSTEM -> stringResource(R.string.theme_system_subtitle)
-                    }} · ${state.pageTransitionStyle.label}",
+                    }} · ${state.pageTransitionStyle.label} · ${state.pageTransitionSpeed.label}",
                     icon = Icons.Default.Tune,
                     expanded = expanded == SettingsSection.APPEARANCE,
                     onClick = { toggle(SettingsSection.APPEARANCE) },
@@ -249,14 +252,62 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        "Applies to Projects / Agent / Settings and inside projects",
+                        "Applies to Projects / Agent / Settings and inside projects · tuned for smooth, visible motion",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        PageTransitionSpeed.entries.forEach { speed ->
+                            val selected = state.pageTransitionSpeed == speed
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { onSetPageTransitionSpeed(speed) },
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                                },
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                                ),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Text(
+                                        speed.label,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        speed.badge,
+                                        fontSize = 10.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         PageTransitionStyle.entries.forEach { transition ->
                             val selected = state.pageTransitionStyle == transition
+                            val durationBadge = if (transition == PageTransitionStyle.MIXED) {
+                                val rootMs = PageTransitionMotion.durationMillisFor(transition, isWorkspace = false, speed = state.pageTransitionSpeed)
+                                val workspaceMs = PageTransitionMotion.durationMillisFor(transition, isWorkspace = true, speed = state.pageTransitionSpeed)
+                                "$rootMs/${workspaceMs}ms"
+                            } else {
+                                "${PageTransitionMotion.durationMillisFor(transition, isWorkspace = false, speed = state.pageTransitionSpeed)}ms"
+                            }
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -278,12 +329,23 @@ fun SettingsScreen(
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
                                     Column(Modifier.weight(1f)) {
-                                        Text(
-                                            transition.label,
-                                            fontSize = 13.sp,
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Text(
+                                                transition.label,
+                                                fontSize = 13.sp,
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                            )
+                                            Text(
+                                                durationBadge,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
                                         Text(
                                             transition.shortDescription,
                                             fontSize = 11.sp,

@@ -190,6 +190,10 @@ class AppPreferences(private val context: Context) {
         get() = preferences.getString("page_transition_style", "depth_deck") ?: "depth_deck"
         set(value) { preferences.edit().putString("page_transition_style", value).apply() }
 
+    var pageTransitionSpeed: String
+        get() = preferences.getString("page_transition_speed", "balanced") ?: "balanced"
+        set(value) { preferences.edit().putString("page_transition_speed", value).apply() }
+
     var codeServerUiScale: Float
         get() = preferences.getFloat("code_server_ui_scale", 1f).coerceIn(0.75f, 1.5f)
         set(value) { preferences.edit().putFloat("code_server_ui_scale", value.coerceIn(0.75f, 1.5f)).apply() }

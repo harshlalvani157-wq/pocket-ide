@@ -151,3 +151,27 @@
 - `SettingsScreenModern.kt`: added interactive **Page transition** card selector inside **Settings → Appearance** with live subtitle and `SelectionDot`.
 - Also recorded `app-p92n03.log` diagnosis: bundled `agy` CLI is `1.1.27` (returns `exit=2 bytes=151` for `agy usage`), and `cold_start_model_sync_triggered` works properly without re-running on rotation/resume.
 - `git diff --check` passes. Kept local only until user says `"push"` or `"build"`.
+- Pushed as `23927e9`; run `53268581129` failed in `compileOnlineDebugKotlin` (`PocketDevApp.kt:528:72 Unresolved reference 'clipPath'`).
+- Fixed by importing `androidx.compose.ui.graphics.drawscope.clipPath` and calling it as an extension function (`9721d36`).
+- Replacement run `53269059539` **succeeded** in 2m41s (`PocketIDE-APKs` uploaded).
+
+## 2027-01-02 page transition timing and easing overhaul
+- User reported all page transitions were still far too fast for the eye to watch comfortably and asked for UX research before tuning and pushing.
+- **Root cause (verified with cubic-bezier inversion math):**
+  - Short nominal durations (`180ms` fade, `240ms` kinetic, `300ms` parallax) paired with heavily front-loaded curves dumped **83.7–90.7%** of motion into the first `100ms` (faster than a single `230ms` human visual fixation): `PARALLAX_SHUTTER` `(0.2, 0.9, 0.25, 1)` reached `50%` in `37.1ms`, `KINETIC_FOCUS` `(0.18, 0.88, 0.32, 1)` reached `50%` in `30.4ms` and outgoing alpha `(1 - 1.35p)` hit `0` at `57.5ms`.
+  - Even M3 `EmphasizedDecelerate (0.05, 0.7, 0.1, 1)` at `450ms` and `ExpoOut (0.16, 1, 0.3, 1)` at `400ms` dump `80.7–82.6%` into `100ms`, and `(0.34, 0.8, 0.34, 1)` at `250ms` dumps `82.3%` — confirming `y1 = 0` smooth-glide curves are essential.
+- **Reconciled Balanced (`1.0×`) specs (`Theme.kt` → `PageTransitionMotion`):**
+  - `CLASSIC_FADE`: `180ms` `FastOutSlowIn` → `380ms` `(0.36, 0.0, 0.24, 1.0)` (`t@50%=133.0ms`, `y@100ms=29.0%`, mid-glide `127.0ms`); removed stale `"180ms"` from `shortDescription` (`"Smooth simple crossfade"`).
+  - `DEPTH_DECK` (and `MIXED` root): `320ms` `FastOutSlowIn` → `480ms` `(0.28, 0.0, 0.16, 1.0)` (`t@50%=139.2ms`, `y@100ms=29.0%`, mid-glide `164.5ms`).
+  - `LIQUID_APERTURE` (and `MIXED` workspace): `360ms` `FastOutSlowIn` → `500ms` `(0.38, 0.0, 0.18, 1.0)` (`t@50%=167.5ms`, `y@100ms=15.4%`, circle area `2.4%` at `100ms` / `50%` at `219.0ms`, mid-glide `157.9ms`).
+  - `PARALLAX_SHUTTER`: `300ms` `(0.2, 0.9, 0.25, 1)` → `450ms` `(0.30, 0.0, 0.18, 1.0)` (`t@50%=137.2ms`, `y@100ms=29.0%`, mid-glide `153.3ms`); outgoing parallax tuned `-36%` → `-30%`.
+  - `KINETIC_FOCUS`: `240ms` `(0.18, 0.88, 0.32, 1)` → `400ms` `(0.25, 0.0, 0.18, 1.0)` (`t@50%=114.5ms`, `y@100ms=41.7%`, mid-glide `142.4ms`); outgoing alpha factor relaxed `1.35f` → `1.15f` (vanishes at `226.4ms` vs `57.5ms`).
+- **Speed selector (`PageTransitionSpeed`):** Added `CRISP` (`0.75×`), `BALANCED` (`1.0×`, default), and `RELAXED` (`1.25×`) persisted in `AppPreferences.pageTransitionSpeed`, wired through `MainViewModel`, and exposed as a compact 3-pill selector + dynamic scaled ms badges on each style card under **Settings → Appearance → Page transition**. No `MotionDurationScale` override (system `ANIMATOR_DURATION_SCALE` / Remove Animations respected natively).
+- **Secondary transitions updated (all scaled by `pageTransitionSpeed`):**
+  - `PocketAnimatedNavigationBar`: pill `220ms` → `360ms`, icon tint `180ms` → `260ms`, curve `(0.32, 0.0, 0.20, 1.0)`.
+  - `ModernFilesWorkspace` drawer: `220ms` + hardcoded `delay(240)` → `380ms` `(0.32, 0.0, 0.20, 1.0)` + `delay(drawerAnimMs + 20L)`.
+  - `ProviderSetupScreen` `when (step)`: wrapped in directional `AnimatedContent` (`420ms`, `(0.28, 0.0, 0.16, 1.0)`).
+  - `AndroidDashboardScreen` `TabRow` `when (section)`: wrapped in `Crossfade` (`380ms`, `(0.36, 0.0, 0.24, 1.0)`).
+  - `QuickTerminalSheet`: wrapped in `AnimatedVisibility` (backdrop fade + vertical sheet slide `380ms`, `(0.32, 0.0, 0.20, 1.0)`, `BackHandler` and backdrop clicks gated on `dismissEnabled`).
+- **Skipped for lifecycle safety:** Top-level `PocketDevApp` `when {}` (lines 681–859) and `WorkspaceScreen` early returns (`AndroidDashboardScreen` / classic `FileViewerScreen`, lines 5714–5768) left un-animated because concurrent `RootScreenHost`/`WorkspaceScreen` `DisposableEffect` blocks mutate global `WindowCompat.setDecorFitsSystemWindows`/system bars on dispose and host `WebView`/logcat teardown hooks. Category C micro-interactions left untouched.
+- **Tests:** Added pure JVM JUnit 4 suite `app/src/test/java/com/jarves/mh/ui/theme/PageTransitionMotionTest.kt`. Kept on `compose-bom:2025.02.00` (`animation-core:1.7.8`, `material3:1.3.1`; no `MotionScheme`).

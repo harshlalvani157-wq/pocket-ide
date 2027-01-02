@@ -299,6 +299,7 @@ data class AppUiState(
     val activeApiKeyName: String? = null,
     val themeMode: com.jarves.mh.ui.theme.AppThemeMode = com.jarves.mh.ui.theme.AppThemeMode.DARK,
     val pageTransitionStyle: com.jarves.mh.ui.theme.PageTransitionStyle = com.jarves.mh.ui.theme.PageTransitionStyle.DEPTH_DECK,
+    val pageTransitionSpeed: com.jarves.mh.ui.theme.PageTransitionSpeed = com.jarves.mh.ui.theme.PageTransitionSpeed.BALANCED,
     val languageCode: String = "system",
     val apiPingStatus: ApiPingStatus = ApiPingStatus.IDLE,
     val apiPingMessage: String? = null,
@@ -527,6 +528,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             themeMode = runCatching { com.jarves.mh.ui.theme.AppThemeMode.valueOf(preferences.themeMode.uppercase()) }
                 .getOrDefault(com.jarves.mh.ui.theme.AppThemeMode.DARK),
             pageTransitionStyle = com.jarves.mh.ui.theme.PageTransitionStyle.fromId(preferences.pageTransitionStyle),
+            pageTransitionSpeed = com.jarves.mh.ui.theme.PageTransitionSpeed.fromId(preferences.pageTransitionSpeed),
             codeServerUiScale = preferences.codeServerUiScale,
             languageCode = preferences.languageCode,
             projects = preferences.loadProjects(),
@@ -2329,6 +2331,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setPageTransitionStyle(style: com.jarves.mh.ui.theme.PageTransitionStyle) {
         preferences.pageTransitionStyle = style.id
         _state.update { it.copy(pageTransitionStyle = style) }
+    }
+
+    fun setPageTransitionSpeed(speed: com.jarves.mh.ui.theme.PageTransitionSpeed) {
+        preferences.pageTransitionSpeed = speed.id
+        _state.update { it.copy(pageTransitionSpeed = speed) }
     }
 
     fun setLanguage(code: String) {

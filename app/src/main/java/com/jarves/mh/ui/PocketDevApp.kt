@@ -33,6 +33,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.StartOffset
 import androidx.compose.animation.core.animateFloat
@@ -274,7 +276,10 @@ import com.jarves.mh.model.WorkspaceEntry
 import com.jarves.mh.model.projectSlug
 import com.jarves.mh.model.antigravityEffortLabel
 import com.jarves.mh.model.groupAntigravityModels
+import com.jarves.mh.ui.theme.PageTransitionMotion
+import com.jarves.mh.ui.theme.PageTransitionSpeed
 import com.jarves.mh.ui.theme.PageTransitionStyle
+import com.jarves.mh.ui.theme.toEasing
 import com.jarves.mh.runtime.RuntimeExecutionService
 import com.jarves.mh.runtime.RuntimeSetupService
 import com.jarves.mh.runtime.supportsArm64Runtime
@@ -357,18 +362,17 @@ private fun <T> PocketSectionTransition(
     indexOf: (T) -> Int,
     itemCount: Int,
     modifier: Modifier = Modifier,
+    transitionSpeed: PageTransitionSpeed = PageTransitionSpeed.BALANCED,
     content: @Composable (T) -> Unit,
 ) {
-    val effectiveStyle = when (style) {
-        PageTransitionStyle.MIXED ->
-            if (isWorkspace) PageTransitionStyle.LIQUID_APERTURE else PageTransitionStyle.DEPTH_DECK
-        else -> style
-    }
+    val effectiveStyle = PageTransitionMotion.resolveEffectiveStyle(style, isWorkspace)
+    val durationMs = PageTransitionMotion.durationMillisFor(style, isWorkspace, transitionSpeed)
+    val easing = PageTransitionMotion.easingSpecFor(style, isWorkspace).toEasing()
 
     if (effectiveStyle == PageTransitionStyle.CLASSIC_FADE) {
         androidx.compose.animation.Crossfade(
             targetState = targetState,
-            animationSpec = tween(durationMillis = 180),
+            animationSpec = tween(durationMillis = durationMs, easing = easing),
             modifier = modifier,
             label = if (isWorkspace) "workspace section fade" else "root section fade",
         ) { state ->
@@ -393,21 +397,9 @@ private fun <T> PocketSectionTransition(
             outgoingState = settledState
             settledState = targetState
             progress.snapTo(0f)
-            val duration = when (effectiveStyle) {
-                PageTransitionStyle.DEPTH_DECK -> 320
-                PageTransitionStyle.LIQUID_APERTURE -> 360
-                PageTransitionStyle.PARALLAX_SHUTTER -> 300
-                PageTransitionStyle.KINETIC_FOCUS -> 240
-                else -> 260
-            }
-            val easing = when (effectiveStyle) {
-                PageTransitionStyle.PARALLAX_SHUTTER -> androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.9f, 0.25f, 1f)
-                PageTransitionStyle.KINETIC_FOCUS -> androidx.compose.animation.core.CubicBezierEasing(0.18f, 0.88f, 0.32f, 1.0f)
-                else -> androidx.compose.animation.core.FastOutSlowInEasing
-            }
             progress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = duration, easing = easing),
+                animationSpec = tween(durationMillis = durationMs, easing = easing),
             )
             outgoingState = null
         }
@@ -443,7 +435,7 @@ private fun <T> PocketSectionTransition(
                                     alpha = (1f - 0.22f * p).coerceIn(0f, 1f)
                                 }
                                 PageTransitionStyle.PARALLAX_SHUTTER -> {
-                                    translationX = -direction * size.width * 0.36f * p
+                                    translationX = -direction * size.width * PageTransitionMotion.PARALLAX_SHUTTER_OUTGOING_OFFSET_FACTOR * p
                                     translationY = 10.dp.toPx() * p
                                     val s = 1f - (0.03f * p)
                                     scaleX = s
@@ -455,7 +447,7 @@ private fun <T> PocketSectionTransition(
                                     scaleX = s
                                     scaleY = s
                                     translationX = -direction * 22.dp.toPx() * p
-                                    alpha = (1f - 1.35f * p).coerceIn(0f, 1f)
+                                    alpha = (1f - PageTransitionMotion.KINETIC_FOCUS_OUTGOING_ALPHA_FACTOR * p).coerceIn(0f, 1f)
                                 }
                                 else -> Unit
                             }
@@ -571,9 +563,13 @@ private fun PocketAnimatedNavigationBar(
     items: List<PocketNavigationItem>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
+    transitionSpeed: PageTransitionSpeed = PageTransitionSpeed.BALANCED,
 ) {
     if (items.isEmpty()) return
     val hapticFeedback = LocalHapticFeedback.current
+    val navEasing = PageTransitionMotion.NAV_EASING.toEasing()
+    val navIndicatorMs = transitionSpeed.scaleDuration(PageTransitionMotion.NAV_INDICATOR_MS)
+    val navIconTintMs = transitionSpeed.scaleDuration(PageTransitionMotion.NAV_ICON_TINT_MS)
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
@@ -591,7 +587,7 @@ private fun PocketAnimatedNavigationBar(
         val targetIndicatorX = with(density) { targetCenterPx.toDp() } - indicatorWidth / 2f
         val animatedIndicatorX by animateDpAsState(
             targetValue = targetIndicatorX,
-            animationSpec = tween(durationMillis = 220),
+            animationSpec = tween(durationMillis = navIndicatorMs, easing = navEasing),
             label = "navigation indicator position",
         )
         val indicatorX = if (dragCenterPx.isFinite()) {
@@ -614,7 +610,7 @@ private fun PocketAnimatedNavigationBar(
                 val interactionSource = remember { MutableInteractionSource() }
                 val iconColor by animateColorAsState(
                     targetValue = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                    animationSpec = tween(durationMillis = 180),
+                    animationSpec = tween(durationMillis = navIconTintMs, easing = navEasing),
                     label = "navigation icon color",
                 )
                 Box(
@@ -755,6 +751,7 @@ fun PocketDevApp(viewModel: MainViewModel = viewModel()) {
             onSelectAgent = viewModel::chooseOnboardingAgent,
             onToggleTheme = viewModel::toggleTheme,
             themeMode = state.themeMode,
+            transitionSpeed = state.pageTransitionSpeed,
         )
         state.startupStage == StartupStage.READY && !state.backgroundSetupComplete ->
             BackgroundTaskSetupScreen(
@@ -2885,6 +2882,7 @@ private fun RootScreenHost(
             if (!keyboardVisible) PocketAnimatedNavigationBar(
                 items = RootScreen.entries.map { PocketNavigationItem(stringResource(it.labelRes), it.icon) },
                 selectedIndex = RootScreen.entries.indexOf(screen),
+                transitionSpeed = state.pageTransitionSpeed,
                 onSelect = { screen = RootScreen.entries[it] },
             )
         },
@@ -2904,6 +2902,7 @@ private fun RootScreenHost(
             PocketSectionTransition(
                 targetState = screen,
                 style = state.pageTransitionStyle,
+                transitionSpeed = state.pageTransitionSpeed,
                 isWorkspace = false,
                 indexOf = { RootScreen.entries.indexOf(it) },
                 itemCount = RootScreen.entries.size,
@@ -2973,6 +2972,7 @@ private fun RootScreenHost(
                     onValidateProvider = viewModel::validateProvider,
                     onSetThemeMode = viewModel::setThemeMode,
                     onSetPageTransitionStyle = viewModel::setPageTransitionStyle,
+                    onSetPageTransitionSpeed = viewModel::setPageTransitionSpeed,
                     onSetLanguage = viewModel::setLanguage,
                     onPing = viewModel::pingApi,
                     onClearTerminal = viewModel::clearTerminal,
@@ -3006,9 +3006,26 @@ private fun RootScreenHost(
             }
         }
     }
-    if (showQuickTerminal) {
+    val quickTerminalMs = state.pageTransitionSpeed.scaleDuration(PageTransitionMotion.QUICK_TERMINAL_SHEET_MS)
+    val quickTerminalEasing = PageTransitionMotion.QUICK_TERMINAL_EASING.toEasing()
+    AnimatedVisibility(
+        visible = showQuickTerminal,
+        enter = fadeIn(tween(durationMillis = quickTerminalMs, easing = quickTerminalEasing)),
+        exit = fadeOut(tween(durationMillis = quickTerminalMs, easing = quickTerminalEasing)),
+    ) {
         QuickTerminalSheet(
+            dismissEnabled = showQuickTerminal,
             onDismiss = { showQuickTerminal = false },
+            sheetModifier = Modifier.animateEnterExit(
+                enter = slideInVertically(
+                    animationSpec = tween(durationMillis = quickTerminalMs, easing = quickTerminalEasing),
+                    initialOffsetY = { it },
+                ),
+                exit = slideOutVertically(
+                    animationSpec = tween(durationMillis = quickTerminalMs, easing = quickTerminalEasing),
+                    targetOffsetY = { it },
+                ),
+            ),
         ) {
             TerminalScreen(
                 lines = terminalLines,
@@ -3032,10 +3049,12 @@ private fun RootScreenHost(
 @Composable
 private fun QuickTerminalSheet(
     onDismiss: () -> Unit,
+    dismissEnabled: Boolean = true,
+    sheetModifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     var sheetFraction by rememberSaveable { mutableFloatStateOf(0.60f) }
-    BackHandler(onBack = onDismiss)
+    BackHandler(enabled = dismissEnabled, onBack = onDismiss)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
         val maxHeightPx = with(density) { maxHeight.toPx() }
@@ -3054,6 +3073,7 @@ private fun QuickTerminalSheet(
                     .fillMaxSize()
                     .background(Color.Black.copy(alpha = 0.45f))
                     .clickable(
+                        enabled = dismissEnabled,
                         indication = null,
                         interactionSource = remember { MutableInteractionSource() },
                         onClick = onDismiss,
@@ -3067,6 +3087,7 @@ private fun QuickTerminalSheet(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .fillMaxHeight(sheetFraction)
+                        .then(sheetModifier)
                         .draggable(
                             state = dragState,
                             orientation = Orientation.Vertical,
@@ -3122,6 +3143,7 @@ private fun ProviderSetupScreen(
     onSelectAgent: (AgentKind) -> Unit,
     onToggleTheme: (() -> Unit)? = null,
     themeMode: AppThemeMode = AppThemeMode.DARK,
+    transitionSpeed: PageTransitionSpeed = PageTransitionSpeed.BALANCED,
 ) {
     val context = LocalContext.current
     var step by rememberSaveable { mutableIntStateOf(initialStep) }
@@ -3189,7 +3211,29 @@ private fun ProviderSetupScreen(
         ) {
             if (onboarding) StepDots(step)
             Spacer(Modifier.height(16.dp))
-            when (step) {
+            val stepDurationMs = transitionSpeed.scaleDuration(PageTransitionMotion.ONBOARDING_STEP_MS)
+            val stepEasing = PageTransitionMotion.ONBOARDING_STEP_EASING.toEasing()
+            AnimatedContent(
+                targetState = step,
+                transitionSpec = {
+                    val forward = targetState >= initialState
+                    val enterOffset = { fullWidth: Int -> if (forward) fullWidth / 4 else -fullWidth / 4 }
+                    val exitOffset = { fullWidth: Int -> if (forward) -fullWidth / 5 else fullWidth / 5 }
+                    (slideInHorizontally(
+                        animationSpec = tween(durationMillis = stepDurationMs, easing = stepEasing),
+                        initialOffsetX = enterOffset,
+                    ) + fadeIn(
+                        animationSpec = tween(durationMillis = stepDurationMs, easing = stepEasing),
+                    )) togetherWith (slideOutHorizontally(
+                        animationSpec = tween(durationMillis = stepDurationMs, easing = stepEasing),
+                        targetOffsetX = exitOffset,
+                    ) + fadeOut(
+                        animationSpec = tween(durationMillis = stepDurationMs, easing = stepEasing),
+                    ))
+                },
+                label = "provider setup step",
+            ) { currentStep ->
+            when (currentStep) {
                 0 -> DeviceCheckStep(context, onContinue = { step = 1 })
                 1 -> ProviderChoiceStep(
                     selected = selected,
@@ -3236,6 +3280,7 @@ private fun ProviderSetupScreen(
                     },
                     onChangeAgent = { showAgentPicker = true },
                 )
+            }
             }
         }
     }
@@ -5851,6 +5896,7 @@ private fun WorkspaceScreen(
                 PocketAnimatedNavigationBar(
                     items = navigationTabs.map { PocketNavigationItem(stringResource(it.labelRes), it.icon) },
                     selectedIndex = navigationTabs.indexOf(selectedTab).coerceAtLeast(0),
+                    transitionSpeed = state.pageTransitionSpeed,
                     onSelect = { index ->
                         val tab = navigationTabs[index]
                         selectedTab = tab
@@ -5866,6 +5912,7 @@ private fun WorkspaceScreen(
             PocketSectionTransition(
                 targetState = selectedTab,
                 style = state.pageTransitionStyle,
+                transitionSpeed = state.pageTransitionSpeed,
                 isWorkspace = true,
                 indexOf = { transitionTabs.indexOf(it).coerceAtLeast(0) },
                 itemCount = transitionTabs.size,
@@ -5954,6 +6001,7 @@ private fun WorkspaceScreen(
                     drawerTopInset = cameraSafeTop,
                     modernMode = modernFilesMode,
                     onModernModeChange = { modernFilesMode = it },
+                    transitionSpeed = state.pageTransitionSpeed,
                     editingAllowed = !state.isRunning && !state.projectTerminalRunning && !state.androidBuildRunning,
                     onUseSuggestedProjectRoot = onUseSuggestedProjectRoot,
                     selectionMode = exportSelectionMode,
@@ -6330,7 +6378,15 @@ private fun AndroidDashboardScreen(
                 Tab(selected = section == AndroidDashboardSection.HEALTH, onClick = { section = AndroidDashboardSection.HEALTH }, text = { Text(stringResource(R.string.android_health_tab)) })
             }
 
-            when (section) {
+            val dashboardTabMs = state.pageTransitionSpeed.scaleDuration(PageTransitionMotion.DASHBOARD_TAB_MS)
+            val dashboardTabEasing = PageTransitionMotion.DASHBOARD_TAB_EASING.toEasing()
+            androidx.compose.animation.Crossfade(
+                targetState = section,
+                animationSpec = tween(durationMillis = dashboardTabMs, easing = dashboardTabEasing),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                label = "android dashboard section fade",
+            ) { currentSection ->
+            when (currentSection) {
                 AndroidDashboardSection.HISTORY -> AndroidBuildHistoryPanel(
                     state = state,
                     onBuildAgain = { buildDialogAction = AndroidAction.BUILD },
@@ -6577,6 +6633,7 @@ private fun AndroidDashboardScreen(
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -7550,6 +7607,7 @@ private fun ModernFilesWorkspace(
     onBuildAndroid: () -> Unit = {},
     onShowChatHistory: () -> Unit = {},
     androidBuildEnabled: Boolean = false,
+    transitionSpeed: PageTransitionSpeed = PageTransitionSpeed.BALANCED,
 ) {
     var drawerOpen by rememberSaveable { mutableStateOf(false) }
     var actionTarget by remember { mutableStateOf<WorkspaceEntry?>(null) }
@@ -7563,11 +7621,15 @@ private fun ModernFilesWorkspace(
     val hapticFeedback = LocalHapticFeedback.current
     val density = LocalDensity.current
     val drawerWidthPx = with(density) { 300.dp.toPx() }
+    val drawerAnimMs = transitionSpeed.scaleDuration(PageTransitionMotion.FILES_DRAWER_MS)
     var drawerOffsetPx by remember { mutableFloatStateOf(-drawerWidthPx) }
     var settleTargetPx by remember { mutableStateOf<Float?>(null) }
     val animatedDrawerOffset by animateFloatAsState(
         targetValue = settleTargetPx ?: drawerOffsetPx,
-        animationSpec = tween(durationMillis = 220),
+        animationSpec = tween(
+            durationMillis = drawerAnimMs,
+            easing = PageTransitionMotion.FILES_DRAWER_EASING.toEasing(),
+        ),
         label = "modernDrawerOffset",
     )
     val visibleDrawerOffset = if (settleTargetPx == null) drawerOffsetPx else animatedDrawerOffset
@@ -7577,9 +7639,9 @@ private fun ModernFilesWorkspace(
         settleTargetPx = if (open) 0f else -drawerWidthPx
     }
 
-    LaunchedEffect(settleTargetPx) {
+    LaunchedEffect(settleTargetPx, drawerAnimMs) {
         val target = settleTargetPx ?: return@LaunchedEffect
-        delay(240)
+        delay(drawerAnimMs + 20L)
         drawerOffsetPx = target
         settleTargetPx = null
     }
@@ -8169,6 +8231,7 @@ private fun FilesTab(
     onBuildAndroid: () -> Unit = {},
     onShowChatHistory: () -> Unit = {},
     androidBuildEnabled: Boolean = false,
+    transitionSpeed: PageTransitionSpeed = PageTransitionSpeed.BALANCED,
 ) {
     var expandedDirectories by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var nameDialog by remember { mutableStateOf<FileNameDialog?>(null) }
@@ -8237,6 +8300,7 @@ private fun FilesTab(
             onBuildAndroid = onBuildAndroid,
             onShowChatHistory = onShowChatHistory,
             androidBuildEnabled = androidBuildEnabled,
+            transitionSpeed = transitionSpeed,
         )
         return
     }
